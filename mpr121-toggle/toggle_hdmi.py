@@ -8,7 +8,9 @@ Pin-Belegung:
   2: Abfahrten (Departures)
   3: News
   4: Wortuhr
-  5: Countdown bis Neujahr
+  5: Countdown bis Neujahr  ·  doppelt tippen: Niederschlagsradar
+
+Die Belegung steht in PAGES; 'double' aktiviert Doppeltipp für einen Pin.
 
 Der Modus wird nach /var/www/html/wordclock/status.json geschrieben; der
 Wrapper index.html pollt die Datei jede Sekunde und blendet das passende
@@ -60,6 +62,19 @@ current_mode = 'dakboard'
 # für diese Zeit ausgesetzt, um Störspitzen beim Bildschirmwechsel zu ignorieren.
 IGNORE_AFTER_SWITCH = 1.5  # Sekunden
 ignore_until = 0.0
+
+# Seiten-Belegung: 'single' = einmal tippen, 'double' = doppelt tippen.
+# Pins ohne 'double' schalten sofort; Pins mit 'double' warten DOUBLE_TAP_WINDOW
+# auf einen zweiten Tipp. Pin 0 ist fest HDMI ein/aus.
+PAGES = {
+    1: {'single': 'dashboard'},
+    2: {'single': 'departures'},
+    3: {'single': 'news'},
+    4: {'single': 'wordclock'},
+    5: {'single': 'countdown', 'double': 'radar'},
+}
+DOUBLE_TAP_WINDOW = 0.45  # Sekunden zwischen zwei Tipps
+pending_tap = {}          # pin -> Zeitpunkt, bis zu dem ein zweiter Tipp zählt
 
 
 def run_cmd(cmd):
@@ -137,6 +152,16 @@ def start_ignore_phase():
 
 logging.info("Starting MPR121 xrandr & DAKboard toggle service (Portrait mode, edge-triggered)")
 
+def activate(mode, pin, kind):
+    """Modus setzen, offene Doppeltipps verwerfen und Ignorier-Phase starten."""
+    global current_mode
+    logging.info(f"Pin {pin} ({kind}) -> {mode}")
+    current_mode = mode
+    set_mode(mode)
+    pending_tap.clear()
+    start_ignore_phase()
+
+
 # Zustand der letzten Abfrage pro Pin (0-11), für Flankenerkennung
 prev_touched = [False] * 12
 
@@ -153,41 +178,34 @@ while True:
 
     for pin in range(12):
         # Nur reagieren bei steigender Flanke: vorher nicht berührt, jetzt berührt
-        if touched_bits[pin] and not prev_touched[pin]:
-            if pin == 0:
-                logging.info("Touch detected on Pin 0")
-                toggle_hdmi()
-                start_ignore_phase()
+        if not (touched_bits[pin] and not prev_touched[pin]):
+            continue
 
-            elif pin == 1:
-                logging.info("Touch detected on Pin 1")
-                current_mode = 'dashboard'
-                set_mode(current_mode)
-                start_ignore_phase()
+        if pin == 0:
+            logging.info("Touch detected on Pin 0")
+            pending_tap.clear()
+            toggle_hdmi()
+            start_ignore_phase()
+            break
 
-            elif pin == 2:
-                logging.info("Touch detected on Pin 2")
-                current_mode = 'departures'
-                set_mode(current_mode)
-                start_ignore_phase()
+        cfg = PAGES.get(pin)
+        if not cfg:
+            continue
 
-            elif pin == 3:
-                logging.info("Touch detected on Pin 3")
-                current_mode = 'news'
-                set_mode(current_mode)
-                start_ignore_phase()
+        if 'double' not in cfg:
+            activate(cfg['single'], pin, 'single')
+            break
+        if pin in pending_tap:
+            activate(cfg['double'], pin, 'double')
+            break
+        logging.info(f"Touch detected on Pin {pin} - warte auf Doppeltipp")
+        pending_tap[pin] = now + DOUBLE_TAP_WINDOW
 
-            elif pin == 4:
-                logging.info("Touch detected on Pin 4")
-                current_mode = 'wordclock'
-                set_mode(current_mode)
-                start_ignore_phase()
-
-            elif pin == 5:
-                logging.info("Touch detected on Pin 5")
-                current_mode = 'countdown'
-                set_mode(current_mode)
-                start_ignore_phase()
+    # Abgelaufene Einzeltipps auslösen
+    for pin, deadline in list(pending_tap.items()):
+        if now >= deadline:
+            activate(PAGES[pin]['single'], pin, 'single')
+            break
 
     prev_touched = touched_bits
     time.sleep(0.05)

@@ -11,7 +11,7 @@ Python-Touch-Service.
 MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄──pollt (1 s)── index.html (Chromium Kiosk)
                      │                                                        │
                      └── xrandr / xset (HDMI ein/aus)                         └── iframes: dashboard, departures,
-                                                                                   news, wordclock, countdown, dakboard
+                                                                                   news, wordclock, countdown, radar, dakboard
 ```
 
 ## Pin-Belegung
@@ -23,10 +23,14 @@ MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄
 | 2 | Abfahrten (`https://ap.totonic.ch/fp.html`) |
 | 3 | News (`news.html`, SRF-RSS) |
 | 4 | Wortuhr |
-| 5 | Countdown bis Neujahr (`countdown.html`) |
+| 5 | Countdown bis Neujahr (`countdown.html`) · **doppelt tippen:** Niederschlagsradar (`radar.html`) |
 
-Nach jedem Umschalten werden Touches 1,5 s lang ignoriert, um Störspitzen beim
-Bildschirmwechsel abzufangen.
+Die Belegung steht in `PAGES` in `toggle_hdmi.py`. Pins mit `'double'` warten 0,45 s auf einen
+zweiten Tipp, alle anderen schalten sofort. Nach jedem Umschalten werden Touches 1,5 s lang
+ignoriert, um Störspitzen beim Bildschirmwechsel abzufangen.
+
+Neue Seite hinzufügen: HTML nach `web/wordclock/`, ein iframe plus Eintrag in der Namensliste in
+`index.html`, Zeile in `PAGES`.
 
 ## Struktur
 
@@ -34,7 +38,7 @@ Bildschirmwechsel abzufangen.
 mpr121-toggle/   Touch-Service (Python), requirements.txt, .env.example
 systemd/         mpr121-toggle.service
 startup/         browser.sh (Chromium-Kiosk, von DAKOS aufgerufen)
-web/wordclock/   Wrapper + Seiten (→ /var/www/html/wordclock/)
+web/wordclock/   Wrapper + Seiten (→ /var/www/html/wordclock/), vendor/leaflet/
 deploy.sh        Repo-Stand auf den Pi ausrollen
 ```
 
@@ -45,7 +49,7 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 - **news.html** und **news-feed.php** liefern die SRF-News per RSS, serverseitig 5 min gecacht.
 - **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.
 - **countdown.html** ist ein animierter Countdown bis Neujahr mit Funkeln und Feuerwerk. In den letzten 10 s läuft ein grosser Sekunden-Countdown, danach folgt 24 h lang „Prosit Neujahr“, anschliessend startet er automatisch fürs nächste Jahr. Testen mit `countdown.html?test=15`.
-- **radar.html** zeigt das RainViewer-Niederschlagsradar. Es ist aktuell keinem Pin zugeordnet und nicht im Wrapper eingebunden.
+- **radar.html** zeigt das Niederschlagsradar Schweiz (RainViewer, letzte ~2 h). Kartenrahmen und Leaflet sind lokal (`vendor/leaflet/`). Die Seite lädt nur, solange sie sichtbar ist, und bleibt unter RainViewers Limit von 100 Requests/min.
 - **wordclock.html** ist die Wortuhr.
 
 ## Installation / Update
