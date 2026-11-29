@@ -13,7 +13,7 @@
     Die Universal-Blue-Kacheln werden im Browser per Farbtabelle in dBZ → mm/h
     zurückgerechnet und mit eigener Skala neu eingefärbt (RainViewer erlaubt das).
 
-    Karte: Esri World Terrain Base (Relief), Grenzen Natural Earth 1:10m (lokal),
+    Karte: Esri World Terrain Base (Relief, graugrün getönt), Grenzen + Seen Natural Earth 1:10m (lokal),
     Städte als eigene Marker. Leaflet lokal unter vendor/leaflet/.
 
     Die Zeitleiste kann bereits Prognose-Frames darstellen (isForecast), sobald eine
@@ -26,7 +26,7 @@
     html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#a9b59b; color:var(--ink); }
     #map { position:absolute; inset:0; background:#a9b59b; }
     .leaflet-container { font:inherit; background:#a9b59b; }
-    .base-pane img { filter:saturate(.75) brightness(1.03); }
+    .base-pane img { filter:grayscale(1) contrast(1.15) brightness(1.04); }
     .radar-layer { transition:opacity .35s ease; }
 
     /* Städte */
@@ -89,7 +89,7 @@
     <div class="badge-wrap"><div id="badge">Radar: --</div></div>
     <div class="scale" id="scale"></div>
     <div class="meta">
-      <span>Radar: RainViewer · Relief: Esri, USGS, NOAA · Grenzen: Natural Earth</span>
+      <span>Radar: RainViewer · Relief: Esri, USGS, NOAA · Grenzen &amp; Seen: Natural Earth</span>
       <span id="status"></span>
     </div>
   </div>
@@ -122,16 +122,13 @@
     ['Sitten', 46.2331, 7.3606, ''], ['Neuenburg', 46.9896, 6.9293, ''], ['Freiburg', 46.8065, 7.1620, ''],
     ['Biel', 47.1368, 7.2468, ''], ['Schaffhausen', 47.6973, 8.6349, ''], ['Winterthur', 47.4988, 8.7237, ''],
     ['Aarau', 47.3925, 8.0442, ''], ['Solothurn', 47.2088, 7.5323, ''], ['Thun', 46.7580, 7.6280, ''],
-    ['Interlaken', 46.6863, 7.8632, ''], ['Zug', 47.1662, 8.5155, ''], ['Schwyz', 47.0207, 8.6530, ''],
-    ['Altdorf', 46.8805, 8.6444, ''], ['Glarus', 47.0404, 9.0672, ''], ['Frauenfeld', 47.5536, 8.8987, ''],
-    ['Davos', 46.8027, 9.8360, ''], ['St. Moritz', 46.4908, 9.8355, ''], ['Bellinzona', 46.1946, 9.0175, ''],
-    ['Locarno', 46.1670, 8.7943, ''], ['Brig', 46.3159, 7.9878, ''], ['Zermatt', 46.0207, 7.7491, ''],
-    ['Martigny', 46.1028, 7.0726, ''], ['Delsberg', 47.3649, 7.3445, ''], ['La Chaux-de-Fonds', 47.1035, 6.8328, ''],
-    ['Yverdon', 46.7785, 6.6411, ''], ['Montreux', 46.4312, 6.9107, ''], ['Andermatt', 46.6356, 8.5938, ''],
+    ['Interlaken', 46.6863, 7.8632, ''], ['Zug', 47.1662, 8.5155, ''],     ['Altdorf', 46.8805, 8.6444, ''], ['Glarus', 47.0404, 9.0672, ''],     ['Davos', 46.8027, 9.8360, ''], ['St. Moritz', 46.4908, 9.8355, ''], ['Bellinzona', 46.1946, 9.0175, ''],
+    ['Brig', 46.3159, 7.9878, ''], ['Zermatt', 46.0207, 7.7491, ''],
+    ['Martigny', 46.1028, 7.0726, ''], ['Delsberg', 47.3649, 7.3445, ''],     ['Yverdon', 46.7785, 6.6411, ''], ['Montreux', 46.4312, 6.9107, ''], ['Andermatt', 46.6356, 8.5938, ''],
     ['Konstanz', 47.6603, 9.1758, ''], ['Mülhausen', 47.7508, 7.3359, ''], ['Freiburg i. Br.', 47.9990, 7.8421, ''],
     ['Como', 45.8081, 9.0852, ''], ['Mailand', 45.4642, 9.1900, ''], ['Aosta', 45.7372, 7.3201, ''],
     ['Annecy', 45.8992, 6.1294, ''], ['Besançon', 47.2380, 6.0244, ''], ['Bregenz', 47.5031, 9.7471, ''],
-    ['Vaduz', 47.1410, 9.5209, ''], ['Varese', 45.8206, 8.8251, ''], ['Chamonix', 45.9237, 6.8694, ''],
+    ['Vaduz', 47.1410, 9.5209, ''], ['Chamonix', 45.9237, 6.8694, ''],
     ['Ulm', 48.4011, 9.9876, ''], ['Stuttgart', 48.7758, 9.1829, ''], ['Innsbruck', 47.2692, 11.4041, ''],
     ['Bozen', 46.4983, 11.3548, ''], ['Lyon', 45.7640, 4.8357, ''], ['Dijon', 47.3220, 5.0415, ''], ['Turin', 45.0703, 7.6869, ''],
   ];
@@ -237,10 +234,22 @@
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}',
       { pane: 'base', maxNativeZoom: 9, maxZoom: 12 }).addTo(map);
 
+    // Graugrüne Tönung: weisses Relief × Salbeigrün (wie klassische Schweizer Radarkarten)
+    const tint = map.createPane('tint'); tint.style.zIndex = 250; tint.style.mixBlendMode = 'multiply'; tint.style.pointerEvents = 'none';
+    L.rectangle([[30, -20], [65, 40]], { pane: 'tint', renderer: L.svg({ pane: 'tint' }), stroke: false,
+      fillColor: '#b4c29f', fillOpacity: 1, interactive: false }).addTo(map);
+
+    map.createPane('lakes').style.zIndex = 300;
+    map.getPane('lakes').style.pointerEvents = 'none';
+    fetch('vendor/lakes-alps.json').then(r => r.json()).then(gj =>
+      L.geoJSON(gj, { pane: 'lakes', renderer: L.svg({ pane: 'lakes' }), interactive: false,
+        style: { color: '#7f9bb3', weight: .8, fillColor: '#b9cfe0', fillOpacity: 1 } }).addTo(map)
+    ).catch(() => {});
+
     map.createPane('borders').style.zIndex = 450;
     map.getPane('borders').style.pointerEvents = 'none';
     fetch('vendor/borders-alps.json').then(r => r.json()).then(gj =>
-      L.geoJSON(gj, { pane: 'borders', interactive: false, style: { color: '#2b2b2b', weight: 1.6, opacity: .75 } }).addTo(map)
+      L.geoJSON(gj, { pane: 'borders', renderer: L.svg({ pane: 'borders' }), interactive: false, style: { color: '#2b2b2b', weight: 1.6, opacity: .75 } }).addTo(map)
     ).catch(() => {});
 
     map.createPane('cities').style.zIndex = 650;
