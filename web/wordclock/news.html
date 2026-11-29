@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="google" content="notranslate">
+  <title>SRF News</title>
+  <style>
+    :root { color-scheme: dark; font-family: Arial, Helvetica, sans-serif; background: #000; color: #f4f4f4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; overflow: hidden; background: #000; }
+    .screen { width: min(100vw, 56.25vh); height: 100vh; margin: auto; padding: 2.4vh 2.2vw 2vh; display: flex; flex-direction: column; background: #000; }
+    header { flex: none; text-align: center; padding-bottom: 1vh; }
+    #clock { font-size: clamp(34px, 7vh, 76px); line-height: 1; font-weight: 300; letter-spacing: -0.04em; }
+    #date { margin-top: .7vh; font-size: clamp(14px, 2.1vh, 22px); }
+    .heading { display: flex; align-items: center; gap: 10px; text-align: left; margin: 1.2vh 0 .5vh; }
+    .badge { background: #5485df; border-radius: 8px; padding: 5px 12px; font-size: clamp(13px, 2vh, 18px); font-weight: 700; }
+    #updated { color: #aaa; font-size: clamp(10px, 1.35vh, 13px); }
+    main { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; border: 1px solid #3a5d89; box-shadow: 0 0 8px #27436d; padding: 0 1.2vw; transform: translateY(-1.2vh); }
+    main::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #3a5d89; pointer-events: none; }
+    .story { padding: .5vh 0; border-bottom: 1px solid #333; }
+    .story:last-child { border: 0; }
+    .story a { color: inherit; text-decoration: none; }
+    .story h2 { font-size: clamp(15px, 1.9vh, 20px); line-height: 1.12; margin: 0 0 .3vh; }
+    .story .meta { color: #999; font-size: clamp(10px, 1.35vh, 13px); margin-bottom: .55vh; }
+    .story .body { display: grid; grid-template-columns: 27% 1fr; gap: 12px; align-items: start; }
+    .story img { width: 100%; aspect-ratio: 16/9; max-height: 12vh; object-fit: cover; background: #171717; }
+    .story p { font-size: clamp(14px, 1.7vh, 17px); line-height: 1.2; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+    #message { padding: 2vh 1vw; color: #bbb; font-size: 16px; }
+    @media (max-aspect-ratio: 3/4) { .screen { width: 100vw; padding-left: 4vw; padding-right: 4vw; } }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <header>
+      <div id="clock">--:--</div>
+      <div id="date"></div>
+      <div class="heading"><span class="badge">News</span><span id="updated"></span></div>
+    </header>
+    <main id="stories"><div id="message">Nachrichten werden geladen …</div></main>
+  </div>
+  <script>
+    const clock = document.querySelector('#clock');
+    const date = document.querySelector('#date');
+    const stories = document.querySelector('#stories');
+    const updated = document.querySelector('#updated');
+    function tick() {
+      const now = new Date();
+      clock.textContent = new Intl.DateTimeFormat('de-CH', {hour:'2-digit', minute:'2-digit'}).format(now);
+      date.textContent = new Intl.DateTimeFormat('de-CH', {weekday:'long', day:'numeric', month:'long'}).format(now);
+    }
+    tick(); setInterval(tick, 1000);
+    function safeUrl(value) {
+      try { const u = new URL(value, location.href); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; }
+      catch (_) { return ''; }
+    }
+    async function refresh() {
+      try {
+        const response = await fetch('news-feed.php', {cache:'no-store'});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Feed nicht erreichbar');
+        stories.replaceChildren();
+        for (const item of (data.items || []).slice(0, 7)) {
+          const article = document.createElement('article'); article.className = 'story';
+          const title = document.createElement('h2'); title.textContent = item.title;
+          const linkUrl = safeUrl(item.link);
+          if (linkUrl) { const a = document.createElement('a'); a.href = linkUrl; a.target = '_blank'; a.rel = 'noopener'; a.append(title); article.append(a); }
+          else article.append(title);
+          const meta = document.createElement('div'); meta.className = 'meta';
+          meta.textContent = item.published ? new Intl.DateTimeFormat('de-CH', {dateStyle:'short', timeStyle:'short'}).format(new Date(item.published)) : 'SRF News';
+          article.append(meta);
+          const body = document.createElement('div'); body.className = 'body';
+          const imageUrl = safeUrl(item.image);
+          if (imageUrl) { const img = document.createElement('img'); img.src = imageUrl; img.alt = ''; img.loading = 'lazy'; body.append(img); }
+          const summary = document.createElement('p'); summary.textContent = item.summary || '';
+          body.append(summary); article.append(body); stories.append(article);
+        }
+        if (!stories.children.length) stories.innerHTML = '<div id="message">Zurzeit sind keine Meldungen verfügbar.</div>';
+        updated.textContent = 'Aktualisiert ' + new Intl.DateTimeFormat('de-CH', {hour:'2-digit', minute:'2-digit'}).format(new Date());
+      } catch (error) {
+        if (!stories.querySelector('.story')) stories.innerHTML = '<div id="message">Feed konnte nicht geladen werden. Die Seite versucht es erneut.</div>';
+        console.error(error);
+      }
+    }
+    refresh(); setInterval(refresh, 5 * 60 * 1000);
+  </script>
+</body>
+</html>

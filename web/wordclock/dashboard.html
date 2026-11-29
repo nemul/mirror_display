@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="de" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="google" content="notranslate">
+  <title>Dashboard</title>
+  <style>
+    :root { color-scheme:dark; font-family:Arial,Helvetica,sans-serif; background:#000; color:#f4f4f4; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#000; }
+    .screen { position:relative; width:min(100vw,56.25vh); height:100vh; margin:auto; padding:3vh 3.5vw 2vh; }
+    header { height:12vh; padding-left:0; padding-top:1.2vh; text-align:center; }
+    #clock { font-size:clamp(34px,6vh,68px); line-height:1; font-weight:300; letter-spacing:-.045em; }
+    #seconds { display:inline-block; font-size:.35em; vertical-align:top; margin:.2em 0 0 .12em; letter-spacing:0; }
+    #date { margin-top:.8vh; font-size:clamp(13px,1.8vh,20px); }
+    .weather { height:17vh; display:grid; grid-template-columns:25% 75%; align-items:center; }
+    .current { display:flex; align-items:center; justify-content:center; gap:.3em; border-right:1px solid #222; height:12vh; }
+    #current-temp { font-size:clamp(30px,5.6vh,60px); font-weight:300; }
+    #current-icon { font-size:clamp(28px,5vh,52px); line-height:1; }
+    .forecast { display:grid; grid-template-columns:repeat(5,1fr); height:13vh; align-items:center; text-align:center; }
+    .day { min-width:0; padding:0 .1vw; }
+    .day-name { font-size:clamp(10px,1.45vh,16px); font-weight:600; }
+    .day-icon { font-size:clamp(20px,3.4vh,35px); line-height:1.4; }
+    .rain { color:#aaa; font-size:clamp(8px,1.05vh,12px); }
+    .temps { margin-top:.4vh; font-size:clamp(11px,1.55vh,17px); white-space:nowrap; }
+    .weather-meta { height:6vh; border-top:1px solid #252525; display:grid; grid-template-columns:repeat(4,1fr); align-items:center; color:#999; font-size:clamp(9px,1.15vh,13px); }
+    .meta-item { min-width:0; }
+    .meta-label { white-space:nowrap; }
+    .meta-value { display:block; color:#eee; margin-top:.55vh; font-size:clamp(10px,1.3vh,14px); white-space:nowrap; }
+    .events { position:absolute; left:3.5vw; right:3.5vw; top:37vh; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.5vw; }
+    .event-day { min-width:0; }
+    .event-date { display:flex; align-items:baseline; gap:.55em; border-bottom:1px solid #333; padding-bottom:.7vh; margin-bottom:.4vh; }
+    .event-date strong { font-size:clamp(20px,3.1vh,34px); line-height:1; font-weight:300; }
+    .event-date span { font-size:clamp(10px,1.35vh,15px); font-weight:600; white-space:nowrap; }
+    .event { border-left:3px solid #a42db8; padding:.35vh .4vw .5vh; margin-bottom:.45vh; min-height:3.4vh; }
+    .event.today { border-color:#19a66a; }
+    .event-time { color:#999; font-size:clamp(9px,1.15vh,13px); font-weight:700; }
+    .event-title { margin-top:.45vh; font-size:clamp(11px,1.55vh,16px); font-weight:700; line-height:1.25; overflow-wrap:anywhere; }
+    .calendar-empty { grid-column:1/-1; color:#777; font-size:clamp(10px,1.3vh,14px); border-top:1px solid #333; padding-top:.8vh; }
+    .rates { position:absolute; right:4vw; bottom:2.3vh; display:flex; gap:2vw; align-items:end; }
+    .rate { text-align:center; min-width:4.3vw; }
+    .rate-label { color:#bbb; font-size:clamp(8px,1vh,11px); font-weight:700; }
+    .rate-value { margin-top:.25vh; font-size:clamp(12px,1.8vh,19px); font-weight:600; white-space:nowrap; }
+    .source { position:absolute; left:3.5vw; bottom:2.5vh; color:#555; font-size:clamp(7px,.85vh,9px); }
+    @media (max-aspect-ratio:3/4) { .screen { width:100vw; padding-left:4vw; padding-right:4vw; } .events { left:4vw; right:4vw; } }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <header>
+      <div id="clock">--:--<span id="seconds">--</span></div>
+      <div id="date"></div>
+    </header>
+    <section class="weather">
+      <div class="current"><span id="current-temp">--°</span><span id="current-icon">☁</span></div>
+      <div class="forecast" id="forecast"></div>
+    </section>
+    <section class="weather-meta">
+      <div class="meta-item"><span class="meta-label">☀ Sonnenuntergang</span><span class="meta-value" id="sunset">—</span></div>
+      <div class="meta-item"><span class="meta-label">☾ Mond</span><span class="meta-value" id="moon">—</span></div>
+      <div class="meta-item"><span class="meta-label">≋ Wind</span><span class="meta-value" id="wind">—</span></div>
+      <div class="meta-item"><span class="meta-label">◉ Feuchtigkeit</span><span class="meta-value" id="humidity">—</span></div>
+    </section>
+    <section class="events" id="events"></section>
+    <div class="source">Wetter: Open‑Meteo · Termine: Google Kalender nach Feed-Verknüpfung</div>
+    <section class="rates" aria-label="Wechselkurse">
+      <div class="rate"><div class="rate-label">EUR</div><div class="rate-value" id="eur">—</div></div>
+      <div class="rate"><div class="rate-label">CHF</div><div class="rate-value" id="chf">—</div></div>
+      <div class="rate"><div class="rate-label">BTC</div><div class="rate-value" id="btc">—</div></div>
+    </section>
+  </div>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const fmt = (d, o) => new Intl.DateTimeFormat('de-CH', {timeZone:'Europe/Zurich', ...o}).format(d);
+    function clock() {
+      const now = new Date();
+      $('#clock').firstChild.nodeValue = fmt(now,{hour:'2-digit',minute:'2-digit'});
+      $('#seconds').textContent = fmt(now,{second:'2-digit'});
+      $('#date').textContent = fmt(now,{weekday:'long',day:'numeric',month:'long'});
+    }
+    clock(); setInterval(clock,1000);
+    function icon(code) {
+      if (code === 0) return '☀️';
+      if ([1,2].includes(code)) return '🌤️';
+      if (code === 3) return '☁️';
+      if ([45,48].includes(code)) return '🌫️';
+      if ([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)) return '🌧️';
+      if ([71,73,75,77,85,86].includes(code)) return '❄️';
+      if ([95,96,99].includes(code)) return '⛈️';
+      return '☁️';
+    }
+    async function loadWeather() {
+      const url='https://api.open-meteo.com/v1/forecast?latitude=47.3769&longitude=8.5417&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset,moon_phase&timezone=Europe%2FZurich&forecast_days=5';
+      try {
+        const r=await fetch(url); if(!r.ok) throw new Error('weather'); const d=await r.json();
+        $('#current-temp').textContent=Math.round(d.current.temperature_2m)+'°';
+        $('#current-icon').textContent=icon(d.current.weather_code);
+        $('#wind').textContent=Math.round(d.current.wind_speed_10m)+' km/h';
+        $('#humidity').textContent=d.current.relative_humidity_2m+'%';
+        $('#sunset').textContent=fmt(new Date(d.daily.sunset[0]),{hour:'2-digit',minute:'2-digit'});
+        const phase=d.daily.moon_phase?.[0];
+        if(Number.isFinite(phase)){
+          let label, symbol;
+          if(phase < .03 || phase > .97){label='Neumond';symbol='🌑';}
+          else if(phase < .22){label='zunehmende Sichel';symbol='🌒';}
+          else if(phase < .28){label='erstes Viertel';symbol='🌓';}
+          else if(phase < .47){label='zunehmender Mond';symbol='🌔';}
+          else if(phase < .53){label='Vollmond';symbol='🌕';}
+          else if(phase < .72){label='abnehmender Mond';symbol='🌖';}
+          else if(phase < .78){label='letztes Viertel';symbol='🌗';}
+          else {label='abnehmende Sichel';symbol='🌘';}
+          const illumination=Math.round(50*(1-Math.cos(2*Math.PI*phase)));
+          $('#moon').textContent=`${symbol} ${label} · ${illumination}%`;
+        }
+        const names=['Heute','Mo','Di','Mi','Do']; const wrap=$('#forecast'); wrap.replaceChildren();
+        d.daily.time.forEach((day,i)=>{
+          const cell=document.createElement('div'); cell.className='day';
+          const label=i===0?'Heute':fmt(new Date(day+'T12:00:00'),{weekday:'short'});
+          cell.innerHTML=`<div class="day-name">${label}</div><div class="day-icon">${icon(d.daily.weather_code[i])}</div><div class="rain">💧 ${d.daily.precipitation_probability_max[i] ?? 0}%</div><div class="temps">${Math.round(d.daily.temperature_2m_max[i])}° &nbsp;${Math.round(d.daily.temperature_2m_min[i])}°</div>`;
+          wrap.append(cell);
+        });
+      } catch(e) { $('#current-icon').textContent='—'; }
+    }
+    async function loadEvents() {
+      const target=$('#events');
+      let events=[];
+      let notice='';
+      try {
+        const response=await fetch('calendar-feed.php?_='+Date.now(),{cache:'no-store'});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error||'Kalender nicht erreichbar');
+        events=data.events||[];
+        notice=data.message||(events.length?'':'Keine Termine in den nächsten Tagen');
+      } catch(e) {
+        notice='Google Kalender nicht erreichbar';
+      }
+      const days=[];
+      for(let i=0;i<4;i++){const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+i);days.push(date);}
+      target.replaceChildren();
+      for(const date of days){
+        const key=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+        const col=document.createElement('div');col.className='event-day';
+        const heading=document.createElement('div');heading.className='event-date';
+        const num=document.createElement('strong');num.textContent=date.getDate();
+        const weekday=document.createElement('span');weekday.textContent=i18nDay(date);
+        heading.append(num,weekday);col.append(heading);
+        for(const entry of events.filter(event=>event.date===key)){
+          const card=document.createElement('div');card.className='event'+(key===[days[0].getFullYear(),String(days[0].getMonth()+1).padStart(2,'0'),String(days[0].getDate()).padStart(2,'0')].join('-')?' today':'');
+          const time=document.createElement('div');time.className='event-time';time.textContent=entry.allDay?'Ganztägig':entry.time;
+          const title=document.createElement('div');title.className='event-title';title.textContent=entry.title;
+          card.append(time,title);col.append(card);
+        }
+        target.append(col);
+      }
+      if(notice){const note=document.createElement('div');note.className='calendar-empty';note.textContent=notice;target.append(note);}
+    }
+    function i18nDay(date){return new Intl.DateTimeFormat('de-CH',{weekday:'long'}).format(date);}
+    async function loadRates() {
+      try {
+        const [fx,crypto]=await Promise.all([
+          fetch('https://api.frankfurter.dev/v2/rates?base=usd&quotes=eur,chf').then(r=>r.json()),
+          fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd').then(r=>r.json())
+        ]);
+        for(const x of fx){ if(x.quote==='EUR') $('#eur').textContent=x.rate.toFixed(3); if(x.quote==='CHF') $('#chf').textContent=x.rate.toFixed(3); }
+        if(crypto.bitcoin?.usd) $('#btc').textContent=Math.round(crypto.bitcoin.usd).toLocaleString('de-CH');
+      } catch(e) { /* Leave the last available values or placeholders. */ }
+    }
+    loadWeather(); setInterval(loadWeather,15*60*1000); loadEvents(); setInterval(loadEvents,5*60*1000); loadRates(); setInterval(loadRates,10*60*1000);
+  </script>
+</body>
+</html>

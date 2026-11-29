@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Niederschlagsradar Schweiz</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #05070b; --text: #f4f6f9; --muted: #8b95a5; --line: rgba(255,255,255,.08);
+      --accent: #7dd3fc;
+      font-family: "Helvetica Neue", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin:0; width:100vw; height:100vh; background:var(--bg); color:var(--text); overflow:hidden; }
+    .screen { width:100vw; height:100vh; display:flex; flex-direction:column; }
+    header {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:20px 28px; border-bottom:1px solid var(--line);
+      background:linear-gradient(180deg, rgba(255,255,255,.04), transparent);
+      z-index: 10; position: relative;
+    }
+    .title { display:flex; align-items:center; gap:12px; }
+    .title .bar { width:6px; height:34px; background:var(--accent); border-radius:3px; }
+    h1 { margin:0; font-size:24px; font-weight:800; letter-spacing:-.5px; }
+    .sub { color:var(--muted); font-size:13px; margin-top:2px; font-weight:600; }
+    .clockbox { text-align:right; }
+    .clock { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+    .date { color:var(--muted); font-size:12px; margin-top:2px; font-weight:600; }
+
+    .mapwrap { flex:1; position:relative; min-height:0; background:#0a0d13; }
+    #map { position:absolute; inset:0; }
+    .leaflet-tile-pane { filter: saturate(1.1); }
+
+    .frame-badge {
+      position:absolute; top:16px; left:16px; z-index:500;
+      background:rgba(10,13,19,.85); border:1px solid var(--line); border-radius:14px;
+      padding:10px 16px; font-size:15px; font-weight:800; font-variant-numeric:tabular-nums;
+      backdrop-filter: blur(4px);
+    }
+    .frame-badge .lbl { color:var(--muted); font-size:11px; font-weight:800; text-transform:uppercase;
+                         letter-spacing:.6px; margin-bottom:2px; }
+    .frame-badge.forecast { border-color: rgba(125,211,252,.5); color: var(--accent); }
+
+    .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+               color:var(--muted); font-size:16px; z-index:400; background:var(--bg); text-align:center; padding:0 40px; }
+
+    .timeline-wrap {
+      padding: 16px 28px 20px; border-top:1px solid var(--line);
+      background:linear-gradient(0deg, rgba(255,255,255,.03), transparent);
+      z-index:10; position:relative;
+    }
+    .timeline-labels {
+      display:flex; justify-content:space-between; font-size:12px; color:var(--muted);
+      font-weight:700; margin-bottom:8px; font-variant-numeric:tabular-nums;
+    }
+    .timeline-labels .now-label { color:var(--accent); }
+    .timeline-track {
+      position:relative; height:10px; border-radius:6px; background:rgba(255,255,255,.06);
+      display:flex; gap:3px; padding:2px;
+    }
+    .timeline-tick {
+      flex:1; height:100%; border-radius:3px; background:rgba(255,255,255,.18);
+      transition: background .15s ease, transform .15s ease;
+    }
+    .timeline-tick.forecast { background:rgba(125,211,252,.28); }
+    .timeline-tick.active {
+      background:#ffffff; transform:scaleY(1.6);
+    }
+    .timeline-tick.active.forecast { background:var(--accent); }
+
+    footer { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:12px;
+             padding:8px 28px 0; }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <header>
+      <div class="title">
+        <div class="bar"></div>
+        <div>
+          <h1>Niederschlagsradar</h1>
+          <div class="sub">Schweiz · Zeitverlauf</div>
+        </div>
+      </div>
+      <div class="clockbox">
+        <div id="clock" class="clock">--:--</div>
+        <div id="today" class="date">--</div>
+      </div>
+    </header>
+    <div class="mapwrap">
+      <div id="map"></div>
+      <div id="loading" class="loading">Lade Radardaten…</div>
+      <div id="frameBadge" class="frame-badge" style="display:none;">
+        <div class="lbl" id="frameLbl">Radarstand</div>
+        <div id="frameTime">--:--</div>
+      </div>
+    </div>
+    <div class="timeline-wrap">
+      <div class="timeline-labels">
+        <span id="tlStart">--:--</span>
+        <span id="tlNow" class="now-label">--:--</span>
+        <span id="tlEnd">--:--</span>
+      </div>
+      <div id="timelineTrack" class="timeline-track"></div>
+      <footer>
+        <span>Quelle: RainViewer.com</span>
+        <span id="status">–</span>
+      </footer>
+    </div>
+  </div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const TZ = 'Europe/Zurich';
+const CENTER = [47.0, 8.3];
+const ZOOM = 7;
+const RADAR_MAX_NATIVE_ZOOM = 7;
+const FRAME_MS = 900;
+const PAUSE_LAST_MS = 3500;
+
+function tickClock() {
+  const n = new Date();
+  document.getElementById('clock').textContent =
+    new Intl.DateTimeFormat('de-CH',{timeZone:TZ, hour:'2-digit', minute:'2-digit'}).format(n);
+  document.getElementById('today').textContent =
+    new Intl.DateTimeFormat('de-CH',{timeZone:TZ, weekday:'long', day:'2-digit', month:'long'}).format(n);
+}
+tickClock(); setInterval(tickClock, 1000);
+
+const map = L.map('map', {
+  center: CENTER,
+  zoom: ZOOM,
+  maxZoom: ZOOM,
+  zoomControl: false,
+  attributionControl: false,
+  dragging: false,
+  scrollWheelZoom: false,
+  doubleClickZoom: false,
+  boxZoom: false,
+  keyboard: false,
+  touchZoom: false
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  subdomains: 'abcd',
+  maxZoom: 12
+}).addTo(map);
+
+let radarLayer = null;
+let frames = [];
+let currentFrame = 0;
+let animTimer = null;
+
+function fmtFrameTime(unixSeconds) {
+  return new Intl.DateTimeFormat('de-CH', {timeZone: TZ, hour:'2-digit', minute:'2-digit'}).format(new Date(unixSeconds * 1000));
+}
+
+function buildTimeline() {
+  const track = document.getElementById('timelineTrack');
+  track.innerHTML = frames.map((f, i) =>
+    `<div class="timeline-tick ${f.isForecast ? 'forecast' : ''}" data-idx="${i}"></div>`
+  ).join('');
+  document.getElementById('tlStart').textContent = fmtFrameTime(frames[0].time);
+  document.getElementById('tlEnd').textContent = fmtFrameTime(frames[frames.length - 1].time);
+}
+
+function updateTimelineActive(idx) {
+  document.querySelectorAll('.timeline-tick').forEach((el, i) => {
+    el.classList.toggle('active', i === idx);
+  });
+  document.getElementById('tlNow').textContent = fmtFrameTime(frames[idx].time);
+}
+
+function showFrame(idx) {
+  const f = frames[idx];
+  if (!f) return;
+  const url = `${f.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`;
+  if (radarLayer) {
+    radarLayer.setUrl(url);
+  } else {
+    radarLayer = L.tileLayer(url, {
+      opacity: 0.75,
+      maxZoom: 12,
+      maxNativeZoom: RADAR_MAX_NATIVE_ZOOM
+    }).addTo(map);
+  }
+  const badge = document.getElementById('frameBadge');
+  badge.style.display = 'block';
+  badge.classList.toggle('forecast', f.isForecast);
+  document.getElementById('frameLbl').textContent = f.isForecast ? 'Prognose' : 'Radarstand';
+  document.getElementById('frameTime').textContent = fmtFrameTime(f.time);
+  updateTimelineActive(idx);
+}
+
+function playLoop() {
+  clearTimeout(animTimer);
+  showFrame(currentFrame);
+  const isLastFrame = currentFrame === frames.length - 1;
+  const delay = isLastFrame ? PAUSE_LAST_MS : FRAME_MS;
+  animTimer = setTimeout(() => {
+    currentFrame = (currentFrame + 1) % frames.length;
+    playLoop();
+  }, delay);
+}
+
+async function loadRadar() {
+  try {
+    const res = await fetch('https://api.rainviewer.com/public/weather-maps.json', {cache: 'no-store'});
+    const data = await res.json();
+    const host = data.host;
+    const past = (data.radar?.past || []).map(f => ({...f, host, isForecast: false}));
+    const nowcast = (data.radar?.nowcast || []).map(f => ({...f, host, isForecast: true}));
+    frames = [...past, ...nowcast];
+    if (!frames.length) throw new Error('Keine Radar-Frames erhalten');
+
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('status').textContent = `${frames.length} Frames geladen`;
+    buildTimeline();
+    currentFrame = 0;
+    playLoop();
+  } catch (e) {
+    document.getElementById('loading').textContent = 'Radardaten aktuell nicht verfügbar: ' + e.message;
+    document.getElementById('status').textContent = 'Fehler beim Laden';
+  }
+}
+
+loadRadar();
+setInterval(loadRadar, 10 * 60 * 1000);
+</script>
+</body>
+</html>

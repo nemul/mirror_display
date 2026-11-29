@@ -1,0 +1,16 @@
+# Secrets
+.env
+*.env
+!.env.example
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Logs, Backups, Laufzeitdaten
+*.log
+*.bak
+*.save
+*_bk.py
+web/wordclock/status.json

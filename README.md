@@ -1,0 +1,84 @@
+# mirror_display
+
+Smart-Mirror auf einem **Raspberry Pi 5** (DAKboard OS) mit hochkant montiertem Display und
+kapazitiver Touch-Steuerung über einen **Adafruit MPR121** (I2C).
+
+Chromium läuft im Kiosk-Modus und lädt die lokale Wrapper-Seite `index.html`. Diese pollt
+jede Sekunde `status.json` und blendet das passende iframe ein. Den Modus schreibt der
+Python-Touch-Service.
+
+```
+MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄──pollt (1 s)── index.html (Chromium Kiosk)
+                     │                                                        │
+                     └── xrandr / xset (HDMI ein/aus)                         └── iframes: dashboard, departures,
+                                                                                   news, wordclock, radar, dakboard
+```
+
+## Pin-Belegung
+
+| Pin | Funktion |
+|-----|----------|
+| 0 | HDMI-2 ein/aus (xrandr + DPMS) |
+| 1 | Dashboard (`dashboard.html`) |
+| 2 | Abfahrten (`https://ap.totonic.ch/fp.html`) |
+| 3 | News (`news.html`, SRF-RSS) |
+| 4 | Wortuhr, Toggle mit DAKboard-Ansicht |
+| 5 | Radar (RainViewer + Leaflet), Toggle mit DAKboard-Ansicht |
+
+Nach jedem Umschalten werden Touches 1,5 s lang ignoriert, um Störspitzen beim
+Bildschirmwechsel abzufangen.
+
+## Struktur
+
+```
+mpr121-toggle/   Touch-Service (Python), requirements.txt, .env.example
+systemd/         mpr121-toggle.service
+startup/         browser.sh (Chromium-Kiosk, von DAKOS aufgerufen)
+web/wordclock/   Wrapper + Seiten (→ /var/www/html/wordclock/)
+deploy.sh        Repo-Stand auf den Pi ausrollen
+```
+
+### Seiten
+
+- **index.html** ist der Wrapper. Er pollt `status.json` und schaltet die iframes um.
+- **dashboard.html** zeigt Uhr, Wetter (Open-Meteo), Kalender (`calendar-feed.php`) sowie USD/EUR/CHF und BTC.
+- **news.html** und **news-feed.php** liefern die SRF-News per RSS, serverseitig 5 min gecacht.
+- **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.
+- **radar.html** zeigt das animierte RainViewer-Niederschlagsradar.
+- **wordclock.html** ist die Wortuhr.
+
+## Installation / Update
+
+```bash
+git clone https://github.com/nemul/mirror_display.git ~/mirror_display
+cd ~/mirror_display && ./deploy.sh
+```
+
+Optional für DAKboard-API-Calls:
+
+```bash
+cp mpr121-toggle/.env.example /home/dakboard/mpr121-toggle/.env
+chmod 600 /home/dakboard/mpr121-toggle/.env   # Werte eintragen
+```
+
+Google-Kalender verbinden:
+
+```bash
+sudo mkdir -p /etc/magic-mirror
+echo 'https://calendar.google.com/calendar/ical/…/basic.ics' | sudo tee /etc/magic-mirror/google-calendar-url
+sudo chmod 640 /etc/magic-mirror/google-calendar-url && sudo chgrp www-data /etc/magic-mirror/google-calendar-url
+```
+
+## Diagnose
+
+```bash
+systemctl status mpr121-toggle
+tail -f /home/dakboard/mpr121-toggle/toggle.log
+cat /var/www/html/wordclock/status.json
+sudo systemctl restart dakos-browser     # nötig nach Änderungen an index.html
+```
+
+## Secrets
+
+Keine Zugangsdaten im Repo. Der DAKboard-Key kommt aus `.env`, die Kalender-URL aus `/etc/magic-mirror/`.
+`.gitignore` schliesst `.env`, Logs und Backups aus.

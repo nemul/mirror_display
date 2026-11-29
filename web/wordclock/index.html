@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; }
+  iframe { position:absolute; top:0; left:0; width:100%; height:100%; border:0; }
+  #dakboard { z-index:1; }
+  #wordclock { z-index:2; display:none; }
+  #radar { z-index:3; display:none; }
+  #departures { z-index:4; display:none; }
+  #news { z-index:5; display:none; }
+  #dashboard { z-index:6; display:none; }
+  #departures { left:3vw; top:3vh; width:94vw; height:94vh; }
+</style>
+</head>
+<body>
+  <iframe id="dakboard" src="http://localhost/screenload.php"></iframe>
+  <iframe id="wordclock" src="wordclock.html"></iframe>
+  <iframe id="radar" src="radar.html"></iframe>
+  <iframe id="departures" src="https://ap.totonic.ch/fp.html"></iframe>
+  <iframe id="news" src="news.html"></iframe>
+  <iframe id="dashboard" src="dashboard.html"></iframe>
+
+<script>
+async function poll() {
+  try {
+    const res = await fetch('status.json?_=' + Date.now(), {cache:'no-store'});
+    const data = await res.json();
+    const mode = data.mode || 'dakboard';
+    for (const name of ['dakboard', 'wordclock', 'radar', 'departures', 'news', 'dashboard']) {
+      document.getElementById(name).style.display = (mode === name) ? 'block' : 'none';
+    }
+  } catch (e) {
+    console.log('status.json noch nicht bereit:', e);
+  }
+}
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

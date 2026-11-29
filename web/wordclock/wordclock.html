@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="gsw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bärner Wortuhr</title>
+<style>
+  :root {
+    --bg: #000000;
+    --off: #262a33;
+    --on: #ffffff;
+    --glow: rgba(255,255,255,0.40);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+  }
+  .face {
+    position: relative;
+    padding: clamp(20px, 5vmin, 56px);
+    transform: scale(1.42);
+    transform-origin: center;
+  }
+  .clock {
+    display: grid;
+    grid-template-columns: repeat(11, 1fr);
+    gap: clamp(4px, 1.2vmin, 14px);
+    user-select: none;
+  }
+  .cell {
+    font-size: clamp(13px, 3.1vmin, 36px);
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-align: center;
+    color: var(--off);
+    transition: color 0.5s ease, text-shadow 0.5s ease;
+    line-height: 1;
+  }
+  .cell.on {
+    color: var(--on);
+    text-shadow: 0 0 9px var(--glow);
+  }
+  /* Einzelminuten als Punkte in den vier Ecken */
+  .dot {
+    position: absolute;
+    width: clamp(5px, 1.2vmin, 10px);
+    height: clamp(5px, 1.2vmin, 10px);
+    border-radius: 50%;
+    background: var(--off);
+    transition: background 0.5s ease, box-shadow 0.5s ease;
+  }
+  .dot.on {
+    background: var(--on);
+    box-shadow: 0 0 8px var(--glow);
+  }
+  /* Reihenfolge der Ecken: oben-links, oben-rechts, unten-rechts, unten-links */
+  .dot.d0 { top: clamp(6px,1.6vmin,16px); left: clamp(6px,1.6vmin,16px); }
+  .dot.d1 { top: clamp(6px,1.6vmin,16px); right: clamp(6px,1.6vmin,16px); }
+  .dot.d2 { bottom: clamp(6px,1.6vmin,16px); right: clamp(6px,1.6vmin,16px); }
+  .dot.d3 { bottom: clamp(6px,1.6vmin,16px); left: clamp(6px,1.6vmin,16px); }
+</style>
+</head>
+<body>
+  <div class="face">
+    <div class="dot d0"></div>
+    <div class="dot d1"></div>
+    <div class="dot d2"></div>
+    <div class="dot d3"></div>
+    <div class="clock" id="clock"></div>
+  </div>
+
+<script>
+// Bärndütsch Wortuhr-Raster (11 Spalten x 10 Zeilen)
+const GRID = [
+  "ESKISCHAFÜF",
+  "VIERTUBFZÄÄ",
+  "ZWÄNZGSIVOR",
+  "ABOHAUBIEGE",
+  "EISZWÖISDRÜ",
+  "VIERIFÜFIQT",
+  "SÄCHSISIBNI",
+  "ACHTINÜNIEL",
+  "ZÄNIERBEUFI",
+  "ZWÖUFINAUHR"
+];
+
+// Wörter -> Zell-Indizes (Zeile*11 + Spalte)
+function idx(row, start, len){ const a=[]; for(let i=0;i<len;i++) a.push(row*11+start+i); return a; }
+
+const W = {
+  ES:        idx(0,0,2),
+  ISCH:      idx(0,3,4),
+  FUEF_M:    idx(0,8,3),   // FÜF (Minuten)
+  VIERTU:    idx(1,0,6),   // VIERTU
+  ZAEAE:     idx(1,8,3),   // ZÄÄ (Minuten)
+  ZWAENZG:   idx(2,0,7),   // ZWÄNZG
+  VOR:       idx(2,8,3),
+  AB:        idx(3,0,2),
+  HAUBI:     idx(3,3,5),   // HAUBI
+  EIS:       idx(4,0,3),
+  ZWOEI:     idx(4,3,4),
+  DRUE:      idx(4,8,3),
+  VIERI:     idx(5,0,5),
+  FUEFI:     idx(5,5,4),
+  SAECHSI:   idx(6,0,6),
+  SIBNI:     idx(6,6,5),
+  ACHTI:     idx(7,0,5),
+  NUENI:     idx(7,5,4),
+  ZAENI:     idx(8,0,4),
+  EUFI:      idx(8,7,4),
+  ZWOEUFI:   idx(9,0,6)
+};
+
+const HOURS = {1:'EIS',2:'ZWOEI',3:'DRUE',4:'VIERI',5:'FUEFI',6:'SAECHSI',
+  7:'SIBNI',8:'ACHTI',9:'NUENI',10:'ZAENI',11:'EUFI',12:'ZWOEUFI'};
+
+function build(){
+  const c = document.getElementById('clock');
+  GRID.forEach(line => {
+    for(const ch of line){
+      const d = document.createElement('div');
+      d.className = 'cell';
+      d.textContent = ch;
+      c.appendChild(d);
+    }
+  });
+}
+
+function lit(now){
+  let h = now.getHours();
+  const m = now.getMinutes();
+  const step = Math.floor(m/5)*5; // auf 5-Minuten runden
+  const on = new Set();
+  const add = w => W[w].forEach(i => on.add(i));
+
+  add('ES'); add('ISCH');
+
+  // Stunde, die "gemeint" ist (1..12)
+  let hourWord = h % 12; if(hourWord===0) hourWord=12;
+
+  function next(){ hourWord = (hourWord % 12) + 1; }
+
+  switch(step){
+    case 0:  /* volle Stunde */ break;
+    case 5:  add('FUEF_M'); add('AB'); break;
+    case 10: add('ZAEAE');  add('AB'); break;
+    case 15: add('VIERTU'); add('AB'); break;
+    case 20: add('ZWAENZG');add('AB'); break;
+    case 25: add('FUEF_M'); add('VOR'); add('HAUBI'); next(); break;
+    case 30: add('HAUBI'); next(); break;
+    case 35: add('FUEF_M'); add('AB'); add('HAUBI'); next(); break;
+    case 40: add('ZWAENZG');add('VOR'); next(); break;
+    case 45: add('VIERTU'); add('VOR'); next(); break;
+    case 50: add('ZAEAE');  add('VOR'); next(); break;
+    case 55: add('FUEF_M'); add('VOR'); next(); break;
+  }
+
+  // Sicherheitsnetz: 0 darf nie übrig bleiben
+  if(hourWord===0) hourWord=12;
+
+  add(HOURS[hourWord]);
+  return on;
+}
+
+function render(){
+  const now = new Date();
+  const cells = document.querySelectorAll('.cell');
+  const on = lit(now);
+  cells.forEach((el,i)=> el.classList.toggle('on', on.has(i)));
+
+  // Einzelminuten (0–4) als Eckpunkte
+  const extra = now.getMinutes() % 5;
+  document.querySelectorAll('.dot').forEach((dot,i)=>
+    dot.classList.toggle('on', i < extra)
+  );
+}
+
+build();
+render();
+setInterval(render, 1000);
+</script>
+</body>
+</html>
