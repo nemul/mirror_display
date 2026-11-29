@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="de" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="google" content="notranslate">
+  <title>Countdown Neujahr</title>
+  <!--
+    Countdown bis Neujahr (lokale Zeit des Pi, Europe/Zurich).
+    - Ab 10 s vor Mitternacht: grosser Sekunden-Countdown
+    - Ab 00:00: Feuerwerk + "Prosit Neujahr", 24 h lang, danach automatisch Countdown aufs nächste Jahr
+    Test: countdown.html?test=15  → Countdown endet in 15 s, Feier dauert 30 s, dann Neustart
+  -->
+  <style>
+    :root { color-scheme:dark; font-family:Arial,Helvetica,sans-serif; background:#000; color:#f4f4f4; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#000; }
+    #fx { position:fixed; inset:0; width:100%; height:100%; display:block; z-index:0; }
+
+    .screen {
+      position:relative; z-index:1; width:min(100vw,56.25vh); height:100vh; margin:auto;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+      transition:opacity .8s ease, transform .8s ease;
+    }
+    .eyebrow { font-size:clamp(12px,1.6vh,20px); letter-spacing:.38em; text-transform:uppercase; color:#8c8c8c; padding-left:.38em; }
+    .year {
+      font-size:clamp(64px,13vh,170px); font-weight:200; letter-spacing:-.04em; line-height:1; margin:1.4vh 0 6vh;
+      background:linear-gradient(180deg,#fff 10%,#e8c66a 60%,#b8892e 100%);
+      -webkit-background-clip:text; background-clip:text; color:transparent;
+      animation:glow 4s ease-in-out infinite;
+    }
+    @keyframes glow { 0%,100% { filter:drop-shadow(0 0 .0em rgba(232,198,106,0)); } 50% { filter:drop-shadow(0 0 .12em rgba(232,198,106,.45)); } }
+
+    .days { font-size:clamp(90px,21vh,260px); font-weight:200; line-height:.9; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+    .label { margin-top:1vh; font-size:clamp(11px,1.5vh,18px); letter-spacing:.3em; text-transform:uppercase; color:#9a9a9a; padding-left:.3em; }
+    .hms { display:flex; align-items:flex-start; justify-content:center; gap:2.2vh; margin-top:5vh; }
+    .unit { min-width:0; }
+    .unit .num { font-size:clamp(40px,8vh,100px); font-weight:300; line-height:1; font-variant-numeric:tabular-nums; }
+    .sep { font-size:clamp(40px,8vh,100px); font-weight:200; line-height:1; color:#555; animation:blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity:.25; } }
+
+    .digit { display:inline-block; width:.62em; }
+    .digit.tick { animation:tick .55s cubic-bezier(.2,.8,.2,1); }
+    @keyframes tick { from { transform:translateY(-.4em); opacity:0; filter:blur(5px); } to { transform:none; opacity:1; filter:none; } }
+
+    .progress { width:72%; margin-top:7vh; }
+    .bar { height:2px; background:#222; border-radius:2px; overflow:hidden; }
+    .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#7a5a1c,#e8c66a); transition:width 1s linear; }
+    .progress .label { margin-top:1.4vh; font-size:clamp(10px,1.25vh,15px); letter-spacing:.2em; }
+
+    .overlay {
+      position:fixed; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      text-align:center; opacity:0; pointer-events:none; transition:opacity .6s ease;
+    }
+    #final-num { font-size:min(48vh,80vw); font-weight:200; line-height:1; font-variant-numeric:tabular-nums; }
+    #final-num.pulse { animation:pulse 1s cubic-bezier(.2,.7,.3,1); }
+    @keyframes pulse { 0% { transform:scale(1.7); opacity:0; } 18% { transform:scale(1); opacity:1; } 100% { transform:scale(.85); opacity:.6; } }
+
+    #celebrate .hello { font-size:clamp(28px,5.5vh,70px); font-weight:300; letter-spacing:.06em; animation:float 3s ease-in-out infinite; }
+    #celebrate .year { font-size:clamp(110px,24vh,300px); margin:2vh 0 0; }
+    @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-1vh); } }
+
+    body.final .screen, body.celebrate .screen { opacity:0; transform:scale(.96); }
+    body.final #final, body.celebrate #celebrate { opacity:1; }
+  </style>
+</head>
+<body>
+  <canvas id="fx"></canvas>
+
+  <main class="screen">
+    <div class="eyebrow" id="eyebrow">Countdown bis Neujahr</div>
+    <div class="year" id="year">2027</div>
+
+    <div class="days" id="days"></div>
+    <div class="label" id="days-label">Tage</div>
+
+    <div class="hms">
+      <div class="unit"><div class="num" id="h"></div><div class="label">Std</div></div>
+      <div class="sep">:</div>
+      <div class="unit"><div class="num" id="m"></div><div class="label">Min</div></div>
+      <div class="sep">:</div>
+      <div class="unit"><div class="num" id="s"></div><div class="label">Sek</div></div>
+    </div>
+
+    <div class="progress">
+      <div class="bar"><i id="bar"></i></div>
+      <div class="label" id="progress-label"></div>
+    </div>
+  </main>
+
+  <div class="overlay" id="final"><div id="final-num"></div></div>
+  <div class="overlay" id="celebrate">
+    <div class="hello">Prosit Neujahr!</div>
+    <div class="year" id="celebrate-year">2027</div>
+  </div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const TEST = Math.max(0, parseInt(params.get('test') || '0', 10));
+  const CELEBRATE_MS = TEST ? 30000 : 24 * 3600 * 1000;
+  const FINAL_MS = 10000;
+
+  let testTarget = Date.now() + TEST * 1000;
+
+  // Ziel: Neujahr dieses Jahres, solange wir noch in der Feierphase sind, sonst nächstes Neujahr.
+  function getTarget(now) {
+    if (TEST) {
+      if (now >= testTarget + CELEBRATE_MS) testTarget = now + TEST * 1000;
+      return testTarget;
+    }
+    const y = new Date(now).getFullYear();
+    const thisNewYear = new Date(y, 0, 1).getTime();
+    return (now - thisNewYear < CELEBRATE_MS) ? thisNewYear : new Date(y + 1, 0, 1).getTime();
+  }
+
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, '0');
+
+  function setDigits(el, str) {
+    while (el.children.length < str.length) {
+      const d = document.createElement('span'); d.className = 'digit'; el.appendChild(d);
+    }
+    while (el.children.length > str.length) el.removeChild(el.lastChild);
+    [...str].forEach((ch, i) => {
+      const d = el.children[i];
+      if (d.textContent !== ch) {
+        d.textContent = ch;
+        d.classList.remove('tick'); void d.offsetWidth; d.classList.add('tick');
+      }
+    });
+  }
+
+  let mode = '';
+  let lastFinal = null;
+  const fmt = new Intl.NumberFormat('de-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  function tick() {
+    const now = Date.now();
+    const target = getTarget(now);
+    // Im Testmodus liegt das Ziel im laufenden Jahr - Anzeige trotzdem aufs kommende Jahr
+    const year = TEST ? new Date().getFullYear() + 1 : new Date(target).getFullYear();
+    const diff = target - now;
+
+    const newMode = diff > FINAL_MS ? 'count' : (diff > 0 ? 'final' : 'celebrate');
+    if (newMode !== mode) {
+      document.body.classList.remove('count', 'final', 'celebrate');
+      document.body.classList.add(newMode);
+      if (newMode === 'celebrate') fx.bigShow();
+      mode = newMode;
+    }
+
+    $('year').textContent = year;
+    $('celebrate-year').textContent = year;
+    $('eyebrow').textContent = `Silvester ${year - 1}`;
+
+    if (mode === 'count') {
+      const total = Math.floor(diff / 1000);
+      const d = Math.floor(total / 86400);
+      const h = Math.floor(total % 86400 / 3600);
+      const m = Math.floor(total % 3600 / 60);
+      const s = total % 60;
+      setDigits($('days'), String(d));
+      $('days-label').textContent = d === 1 ? 'Tag' : 'Tage';
+      setDigits($('h'), pad(h));
+      setDigits($('m'), pad(m));
+      setDigits($('s'), pad(s));
+
+      const prev = TEST ? target - 365 * 864e5 : new Date(year - 1, 0, 1).getTime();
+      const p = Math.min(1, Math.max(0, (now - prev) / (target - prev)));
+      $('bar').style.width = (p * 100).toFixed(2) + '%';
+      $('progress-label').textContent = `${year - 1} zu ${fmt.format(p * 100)} % vorbei`;
+    } else if (mode === 'final') {
+      const n = Math.ceil(diff / 1000);
+      if (n !== lastFinal) {
+        const el = $('final-num');
+        el.textContent = n;
+        el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+        fx.launch();
+        lastFinal = n;
+      }
+    } else {
+      lastFinal = null;
+    }
+
+    setTimeout(tick, 1000 - (Date.now() % 1000) + 10);
+  }
+
+  // ---------- Feuerwerk & Funkeln (Canvas) ----------
+  const fx = (() => {
+    const cv = $('fx'), ctx = cv.getContext('2d');
+    let W = 0, H = 0, DPR = 1;
+    const sparkles = [], particles = [], rockets = [];
+    const COLORS = [[45,95],[0,90],[210,90],[140,80],[300,85],[30,100],[0,0]]; // [hue, sat]
+    const MAX_PARTICLES = 1600;
+
+    function fit() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.round(innerWidth * DPR), h = Math.round(innerHeight * DPR);
+      if (w === W && h === H) return;
+      W = cv.width = w; H = cv.height = h;
+      sparkles.length = 0;
+      const n = Math.round(70 * (W * H) / (1080 * 1920 * DPR * DPR) + 40);
+      for (let i = 0; i < n; i++) sparkles.push(newSparkle(Math.random() * H));
+    }
+    function newSparkle(y) {
+      return { x: Math.random() * W, y, r: (Math.random() * 1.4 + .4) * DPR, ph: Math.random() * 6.28,
+               sp: .015 + Math.random() * .03, vy: -(.08 + Math.random() * .25) * DPR, gold: Math.random() < .55 };
+    }
+
+    function launch() {
+      if (!W) return;
+      const c = COLORS[Math.random() * COLORS.length | 0];
+      rockets.push({ x: W * (.15 + Math.random() * .7), y: H, vx: (Math.random() - .5) * H * .0015,
+                     vy: -(H * .013 + Math.random() * H * .004), stopY: H * (.12 + Math.random() * .35), c });
+    }
+    function burst(x, y, c) {
+      const count = 90 + (Math.random() * 70 | 0);
+      const speed = H * (.0045 + Math.random() * .003);
+      const ring = Math.random() < .3;
+      for (let i = 0; i < count && particles.length < MAX_PARTICLES; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = speed * (ring ? .95 + Math.random() * .1 : Math.pow(Math.random(), .5));
+        particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1,
+                         decay: .007 + Math.random() * .01, h: c[0] + (Math.random() * 30 - 15), s: c[1],
+                         flick: Math.random() < .3 });
+      }
+    }
+    function bigShow() { for (let i = 0; i < 6; i++) setTimeout(launch, i * 180); }
+
+    let last = performance.now(), nextAuto = 0;
+    function frame(t) {
+      fit();
+      const dt = Math.min(3, (t - last) / 16.67); last = t;
+
+      // Automatische Raketen je nach Modus
+      if (t > nextAuto) {
+        if (mode === 'celebrate') { launch(); nextAuto = t + 250 + Math.random() * 450; }
+        else if (mode === 'count') { launch(); nextAuto = t + 7000 + Math.random() * 6000; }
+        else nextAuto = t + 500;
+      }
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = `rgba(0,0,0,${.22 * dt})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (const s of sparkles) {
+        s.ph += s.sp * dt; s.y += s.vy * dt;
+        if (s.y < -10) Object.assign(s, newSparkle(H + 10));
+        const a = .15 + .45 * (Math.sin(s.ph) * .5 + .5);
+        ctx.fillStyle = s.gold ? `rgba(232,198,106,${a})` : `rgba(255,255,255,${a * .8})`;
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
+      }
+
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.x += r.vx * dt; r.y += r.vy * dt; r.vy += H * .00012 * dt;
+        ctx.fillStyle = `hsla(${r.c[0]},${r.c[1]}%,80%,.9)`;
+        ctx.fillRect(r.x - DPR, r.y, 2 * DPR, 6 * DPR);
+        if (r.y <= r.stopY || r.vy >= 0) { burst(r.x, r.y, r.c); rockets.splice(i, 1); }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vx *= Math.pow(.985, dt); p.vy = p.vy * Math.pow(.985, dt) + H * .00006 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.life -= p.decay * dt;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        const a = p.flick ? p.life * (Math.random() * .7 + .3) : p.life;
+        ctx.fillStyle = `hsla(${p.h},${p.s}%,${55 + 25 * p.life}%,${a})`;
+        const sz = (1.2 + p.life * 1.6) * DPR;
+        ctx.fillRect(p.x, p.y, sz, sz);
+      }
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    return { launch, bigShow };
+  })();
+
+  tick();
+})();
+</script>
+</body>
+</html>

@@ -8,7 +8,7 @@ Pin-Belegung:
   2: Abfahrten (Departures)
   3: News
   4: Wortuhr
-  5: Radar    (Toggle mit DAKboard-Ansicht)
+  5: Countdown bis Neujahr
 
 Der Modus wird nach /var/www/html/wordclock/status.json geschrieben; der
 Wrapper index.html pollt die Datei jede Sekunde und blendet das passende
@@ -52,7 +52,7 @@ display_on = True
 HDMI_NAME = 'HDMI-2'
 ROTATION = 'left'
 
-# Anzeige-Status (dakboard / wordclock / news / radar)
+# Anzeige-Status (dashboard / departures / news / wordclock / countdown / dakboard)
 STATUS_FILE = '/var/www/html/wordclock/status.json'
 current_mode = 'dakboard'
 
@@ -119,7 +119,7 @@ def run_api_call(screen_id):
 
 
 def set_mode(mode):
-    """mode: 'dakboard' / 'wordclock' / 'news' / 'radar' - schreibt status.json für den Wrapper."""
+    """mode: 'dashboard' / 'departures' / 'news' / 'wordclock' / 'countdown' / 'dakboard' - schreibt status.json für den Wrapper."""
     try:
         with open(STATUS_FILE, 'w') as f:
             json.dump({"mode": mode}, f)
@@ -185,7 +185,7 @@ while True:
 
             elif pin == 5:
                 logging.info("Touch detected on Pin 5")
-                current_mode = 'radar' if current_mode != 'radar' else 'dakboard'
+                current_mode = 'countdown'
                 set_mode(current_mode)
                 start_ignore_phase()
 

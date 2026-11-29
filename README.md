@@ -11,7 +11,7 @@ Python-Touch-Service.
 MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄──pollt (1 s)── index.html (Chromium Kiosk)
                      │                                                        │
                      └── xrandr / xset (HDMI ein/aus)                         └── iframes: dashboard, departures,
-                                                                                   news, wordclock, radar, dakboard
+                                                                                   news, wordclock, countdown, dakboard
 ```
 
 ## Pin-Belegung
@@ -23,7 +23,7 @@ MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄
 | 2 | Abfahrten (`https://ap.totonic.ch/fp.html`) |
 | 3 | News (`news.html`, SRF-RSS) |
 | 4 | Wortuhr |
-| 5 | Radar (RainViewer + Leaflet), Toggle mit DAKboard-Ansicht |
+| 5 | Countdown bis Neujahr (`countdown.html`) |
 
 Nach jedem Umschalten werden Touches 1,5 s lang ignoriert, um Störspitzen beim
 Bildschirmwechsel abzufangen.
@@ -44,7 +44,8 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 - **dashboard.html** zeigt Uhr, Wetter (Open-Meteo), Kalender (`calendar-feed.php`) sowie USD/EUR/CHF und BTC.
 - **news.html** und **news-feed.php** liefern die SRF-News per RSS, serverseitig 5 min gecacht.
 - **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.
-- **radar.html** zeigt das animierte RainViewer-Niederschlagsradar.
+- **countdown.html** ist ein animierter Countdown bis Neujahr mit Funkeln und Feuerwerk. In den letzten 10 s läuft ein grosser Sekunden-Countdown, danach folgt 24 h lang „Prosit Neujahr“, anschliessend startet er automatisch fürs nächste Jahr. Testen mit `countdown.html?test=15`.
+- **radar.html** zeigt das RainViewer-Niederschlagsradar. Es ist aktuell keinem Pin zugeordnet und nicht im Wrapper eingebunden.
 - **wordclock.html** ist die Wortuhr.
 
 ## Installation / Update
