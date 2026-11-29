@@ -7,7 +7,7 @@ Pin-Belegung:
   1: Dashboard
   2: Abfahrten (Departures)
   3: News
-  4: Wortuhr
+  4: Wortuhr  ·  doppelt tippen: Comic des Tages (The Far Side)
   5: Countdown bis Neujahr  ·  doppelt tippen: Niederschlagsradar
 
 Die Belegung steht in PAGES; 'double' aktiviert Doppeltipp für einen Pin.
@@ -70,7 +70,7 @@ PAGES = {
     1: {'single': 'dashboard'},
     2: {'single': 'departures'},
     3: {'single': 'news'},
-    4: {'single': 'wordclock'},
+    4: {'single': 'wordclock', 'double': 'comic'},
     5: {'single': 'countdown', 'double': 'radar'},
 }
 DOUBLE_TAP_WINDOW = 0.45  # Sekunden zwischen zwei Tipps

@@ -11,7 +11,7 @@ Python-Touch-Service.
 MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄──pollt (1 s)── index.html (Chromium Kiosk)
                      │                                                        │
                      └── xrandr / xset (HDMI ein/aus)                         └── iframes: dashboard, departures,
-                                                                                   news, wordclock, countdown, radar, dakboard
+                                                                                   news, wordclock, countdown, radar, comic, dakboard
 ```
 
 ## Pin-Belegung
@@ -22,7 +22,7 @@ MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄
 | 1 | Dashboard (`dashboard.html`) |
 | 2 | Abfahrten (`https://ap.totonic.ch/fp.html`) |
 | 3 | News (`news.html`, SRF-RSS) |
-| 4 | Wortuhr |
+| 4 | Wortuhr · **doppelt tippen:** Comic des Tages (`comic.html`) |
 | 5 | Countdown bis Neujahr (`countdown.html`) · **doppelt tippen:** Niederschlagsradar (`radar.html`) |
 
 Die Belegung steht in `PAGES` in `toggle_hdmi.py`. Pins mit `'double'` warten 0,45 s auf einen
@@ -50,6 +50,7 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 - **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.
 - **countdown.html** ist ein animierter Countdown bis Neujahr mit Funkeln und Feuerwerk. In den letzten 10 s läuft ein grosser Sekunden-Countdown, danach folgt 24 h lang „Prosit Neujahr“, anschliessend startet er automatisch fürs nächste Jahr. Testen mit `countdown.html?test=15`.
 - **radar.html** zeigt das Niederschlagsradar Schweiz im Stil klassischer Schweizer Radarkarten: graugrünes Relief, Seen, Landesgrenzen, Städte, Legende in mm/h und eine Zeitleiste. Die Daten kommen von RainViewer (letzte ~2 h). Die Kacheln werden im Browser über die RainViewer-Farbtabelle in mm/h zurückgerechnet und neu eingefärbt. Die Zeitleiste kann bereits Prognose-Frames darstellen. Leaflet, Grenzen und Seen liegen lokal unter `vendor/`. Die Seite lädt nur, solange sie sichtbar ist, und bleibt unter RainViewers Limit von 100 Requests/min.
+- **comic.html** und **comic-feed.php** zeigen den Comic des Tages aus The Far Side „Daily Dose“, als Ausweich-Quelle einen hochformatigen xkcd. Die Seite wird einmal täglich ausgelesen, die Bilder liegen lokal in `cache/comic/` (7 Tage). Bis zu 2 Cartoons stehen untereinander, bei mehr wird alle 40 s weitergeblättert. Die Strichzeichnungen werden für den Spiegel invertiert, `?invert=0` zeigt die Originale.
 - **wordclock.html** ist die Wortuhr.
 
 ## Installation / Update

@@ -14,3 +14,4 @@ __pycache__/
 *.save
 *_bk.py
 web/wordclock/status.json
+cache/

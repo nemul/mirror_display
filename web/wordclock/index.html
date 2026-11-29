@@ -10,6 +10,7 @@
   #wordclock { z-index:2; display:none; }
   #countdown { z-index:3; display:none; }
   #radar { z-index:7; display:none; }
+  #comic { z-index:8; display:none; }
   #departures { z-index:4; display:none; }
   #news { z-index:5; display:none; }
   #dashboard { z-index:6; display:none; }
@@ -24,6 +25,7 @@
   <iframe id="news" src="news.html"></iframe>
   <iframe id="dashboard" src="dashboard.html"></iframe>
   <iframe id="radar" src="radar.html"></iframe>
+  <iframe id="comic" src="comic.html"></iframe>
 
 <script>
 async function poll() {
@@ -31,7 +33,7 @@ async function poll() {
     const res = await fetch('status.json?_=' + Date.now(), {cache:'no-store'});
     const data = await res.json();
     const mode = data.mode || 'dakboard';
-    for (const name of ['dakboard', 'wordclock', 'countdown', 'departures', 'news', 'dashboard', 'radar']) {
+    for (const name of ['dakboard', 'wordclock', 'countdown', 'departures', 'news', 'dashboard', 'radar', 'comic']) {
       document.getElementById(name).style.display = (mode === name) ? 'block' : 'none';
     }
   } catch (e) {
