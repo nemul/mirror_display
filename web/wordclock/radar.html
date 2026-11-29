@@ -246,6 +246,10 @@
         style: { color: '#7f9bb3', weight: .8, fillColor: '#b9cfe0', fillOpacity: 1 } }).addTo(map)
     ).catch(() => {});
 
+    // Radar über Relief, Tönung und Seen; Grenzen und Städte darüber
+    map.createPane('radar').style.zIndex = 420;
+    map.getPane('radar').style.pointerEvents = 'none';
+
     map.createPane('borders').style.zIndex = 450;
     map.getPane('borders').style.pointerEvents = 'none';
     fetch('vendor/borders-alps.json').then(r => r.json()).then(gj =>
@@ -271,7 +275,7 @@
   // ================= Frames =================
   function makeLayer(f) {
     const layer = new RadarLayer(`${host}${f.path}/512/{z}/{x}/{y}/2/1_0.png`, {
-      tileSize: 512, maxNativeZoom: 8, maxZoom: 12, opacity: 0, className: 'radar-layer', keepBuffer: 0, updateWhenIdle: true
+      pane: 'radar', tileSize: 512, maxNativeZoom: 8, maxZoom: 12, opacity: 0, className: 'radar-layer', keepBuffer: 0, updateWhenIdle: true
     });
     let count = 0; f.errors = 0;
     layer.on('tileloadstart', () => { count++; reqTimes.push(Date.now()); });
