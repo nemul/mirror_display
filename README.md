@@ -22,7 +22,7 @@ MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄
 | 1 | Dashboard (`dashboard.html`) |
 | 2 | Abfahrten (`https://ap.totonic.ch/fp.html`) |
 | 3 | News (`news.html`, SRF-RSS) |
-| 4 | Wortuhr, Toggle mit DAKboard-Ansicht |
+| 4 | Wortuhr |
 | 5 | Radar (RainViewer + Leaflet), Toggle mit DAKboard-Ansicht |
 
 Nach jedem Umschalten werden Touches 1,5 s lang ignoriert, um Störspitzen beim

@@ -7,7 +7,7 @@ Pin-Belegung:
   1: Dashboard
   2: Abfahrten (Departures)
   3: News
-  4: Wortuhr  (Toggle mit DAKboard-Ansicht)
+  4: Wortuhr
   5: Radar    (Toggle mit DAKboard-Ansicht)
 
 Der Modus wird nach /var/www/html/wordclock/status.json geschrieben; der
@@ -178,9 +178,8 @@ while True:
                 start_ignore_phase()
 
             elif pin == 4:
-                logging.info("Touch detected on Pin 4 (main screen cycle)")
-                # Pin 4 toggelt die Wortuhr unabhängig von der vorherigen Ansicht.
-                current_mode = 'dakboard' if current_mode == 'wordclock' else 'wordclock'
+                logging.info("Touch detected on Pin 4")
+                current_mode = 'wordclock'
                 set_mode(current_mode)
                 start_ignore_phase()
 
