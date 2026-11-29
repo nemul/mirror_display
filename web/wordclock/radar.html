@@ -3,240 +3,330 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
   <meta name="google" content="notranslate">
-  <title>Niederschlagsradar</title>
+  <title>Niederschlagsradar Schweiz</title>
   <!--
-    Niederschlagsradar Schweiz (RainViewer, freie API seit 1.1.2026):
-    - nur noch Vergangenheit (~2 h, 10-min-Schritte), keine Prognose
-    - max. Zoom 7, nur Farbschema 2 (Universal Blue), max. 100 Requests/IP/min
-    Darum: 512er-Kacheln (¼ der Requests), Frames nacheinander und gedrosselt (< 85/min) vorladen, Wechsel per
-    Überblendung statt Neuladen, und nur laden/animieren, solange das iframe sichtbar ist.
-    Leaflet liegt lokal unter vendor/leaflet/.
+    Niederschlagsradar Schweiz – Reliefkarte im Stil klassischer Schweizer Radarkarten.
+
+    Daten: RainViewer (freie API seit 1.1.2026: nur Vergangenheit ~2 h, Zoom ≤ 7,
+    nur Farbschema 2 "Universal Blue", max. 100 Requests/IP/min).
+    Die Universal-Blue-Kacheln werden im Browser per Farbtabelle in dBZ → mm/h
+    zurückgerechnet und mit eigener Skala neu eingefärbt (RainViewer erlaubt das).
+
+    Karte: Esri World Terrain Base (Relief), Grenzen Natural Earth 1:10m (lokal),
+    Städte als eigene Marker. Leaflet lokal unter vendor/leaflet/.
+
+    Die Zeitleiste kann bereits Prognose-Frames darstellen (isForecast), sobald eine
+    Quelle mit Prognose angebunden ist.
   -->
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <style>
-    :root { color-scheme:dark; font-family:Arial,Helvetica,sans-serif; background:#000; color:#f4f4f4; }
+    :root { font-family:"Segoe UI",Arial,Helvetica,sans-serif; --ink:#1f2937; --muted:#5b6472; --bar:#2f3b52; --now:#e0262b; }
     * { box-sizing:border-box; }
-    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#000; }
-    .screen { position:relative; width:100%; height:100vh; display:flex; flex-direction:column; }
-
-    header { display:flex; align-items:flex-end; justify-content:space-between; padding:3.2vh 5vw 2vh; }
-    .eyebrow { font-size:clamp(11px,1.4vh,17px); letter-spacing:.32em; text-transform:uppercase; color:#8c8c8c; }
-    #frame-time { font-size:clamp(44px,7vh,90px); font-weight:300; line-height:1; margin-top:.8vh; font-variant-numeric:tabular-nums; letter-spacing:-.03em; }
-    #frame-rel { font-size:clamp(12px,1.6vh,19px); color:#9a9a9a; margin-top:.8vh; }
-    #frame-rel.now { color:#e8c66a; }
-    .clock { text-align:right; }
-    #clock { font-size:clamp(22px,3.2vh,40px); font-weight:300; font-variant-numeric:tabular-nums; }
-    #date { font-size:clamp(11px,1.4vh,17px); color:#8c8c8c; margin-top:.5vh; }
-
-    .mapwrap { position:relative; flex:1; min-height:0; }
-    #map { position:absolute; inset:0; background:#000; }
-    .leaflet-container { background:#000; font:inherit; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#a9b59b; color:var(--ink); }
+    #map { position:absolute; inset:0; background:#a9b59b; }
+    .leaflet-container { font:inherit; background:#a9b59b; }
+    .base-pane img { filter:saturate(.75) brightness(1.03); }
     .radar-layer { transition:opacity .35s ease; }
-    /* Kartenränder weich in Schwarz auslaufen lassen */
-    .mapwrap::after { content:''; position:absolute; inset:0; pointer-events:none; z-index:500;
-      background:linear-gradient(180deg,#000 0,transparent 6%,transparent 92%,#000 100%); }
 
-    #message { position:absolute; inset:0; z-index:600; display:flex; align-items:center; justify-content:center;
-      text-align:center; padding:0 10vw; color:#8c8c8c; font-size:clamp(14px,1.9vh,22px); background:rgba(0,0,0,.6); }
+    /* Städte */
+    .city { white-space:nowrap; font-size:clamp(11px,1.25vh,16px); color:#1d2430; line-height:1;
+            text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 5px rgba(255,255,255,.9); transform:translate(-4px,-50%); }
+    .city::before { content:''; display:inline-block; width:.42em; height:.42em; border-radius:50%; background:#1d2430;
+                    box-shadow:0 0 0 1.5px #fff; margin-right:.3em; vertical-align:middle; position:relative; top:-.08em; }
+    .city.major { font-size:clamp(12px,1.45vh,18px); font-weight:600; }
+    .city.home::before { background:#e0262b; width:.55em; height:.55em; }
+
+    /* Kopfzeile */
+    header { position:absolute; z-index:800; left:0; right:0; top:0; display:flex; align-items:center; justify-content:space-between;
+             padding:1.6vh 3.5vw; background:var(--bar); color:#fff; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+    header h1 { margin:0; font-size:clamp(16px,2.1vh,26px); font-weight:500; letter-spacing:.06em; text-transform:uppercase; }
+    #clock { font-size:clamp(16px,2.1vh,26px); font-variant-numeric:tabular-nums; }
+
+    /* Legende */
+    .legend { position:absolute; z-index:800; left:3vw; top:8.5vh; background:rgba(255,255,255,.92); border-radius:4px;
+              padding:.9vh .9vh .7vh; box-shadow:0 1px 6px rgba(0,0,0,.25); font-size:clamp(10px,1.15vh,14px); }
+    .legend .row { display:flex; align-items:center; gap:.6em; height:2.1vh; min-height:16px; }
+    .legend .sw { width:1.6em; height:100%; border-bottom:1px solid rgba(255,255,255,.6); }
+    .legend .lbl { min-width:2.2em; text-align:right; font-variant-numeric:tabular-nums; }
+    .legend .unit { text-align:center; color:var(--muted); margin-top:.5vh; }
+
+    /* Zeitleiste */
+    .timeline { position:absolute; z-index:800; left:0; right:0; bottom:0; background:#fff; padding:1.4vh 3.5vw 1.6vh;
+                box-shadow:0 -2px 8px rgba(0,0,0,.2); }
+    .badge-wrap { position:absolute; left:0; right:0; top:0; transform:translateY(-100%); display:flex; justify-content:center; pointer-events:none; }
+    #badge { background:var(--bar); color:#fff; padding:.6vh 1.2em; font-size:clamp(13px,1.7vh,21px); border-radius:3px 3px 0 0;
+             font-variant-numeric:tabular-nums; }
+    #badge.forecast { background:#4b6fae; }
+    .scale { position:relative; height:5.2vh; min-height:40px; }
+    .scale .track { position:absolute; left:0; right:0; bottom:1.4vh; height:.7vh; min-height:5px; background:#e6e8ec; border-radius:3px; }
+    .scale .past { position:absolute; bottom:1.4vh; height:.7vh; min-height:5px; background:#9aa3b2; border-radius:3px; }
+    .scale .fc { position:absolute; bottom:1.4vh; height:.7vh; min-height:5px; border-radius:3px;
+                 background:repeating-linear-gradient(45deg,#b9c8e6 0 6px,#dbe3f3 6px 12px); }
+    .scale .hour { position:absolute; bottom:2.4vh; transform:translateX(-50%); font-size:clamp(10px,1.25vh,15px); color:var(--muted); }
+    .scale .hour::after { content:''; position:absolute; left:50%; top:100%; width:1px; height:1.1vh; background:#b4bac4; }
+    .scale .nowline { position:absolute; bottom:.6vh; width:2px; height:3.4vh; background:var(--now); transform:translateX(-1px); }
+    .scale .cursor { position:absolute; bottom:1.05vh; width:1.5vh; height:1.5vh; min-width:12px; min-height:12px; border-radius:50%;
+                     background:var(--bar); border:2px solid #fff; box-shadow:0 0 0 1px var(--bar); transform:translateX(-50%); }
+    .meta { display:flex; justify-content:space-between; gap:1em; margin-top:.6vh; font-size:clamp(9px,1.05vh,13px); color:var(--muted); }
+
+    #message { position:absolute; z-index:900; left:50%; top:45%; transform:translate(-50%,-50%); background:rgba(255,255,255,.95);
+               padding:1.4vh 2em; border-radius:4px; box-shadow:0 1px 8px rgba(0,0,0,.25); font-size:clamp(13px,1.7vh,20px); text-align:center; }
     #message[hidden] { display:none; }
-
-    footer { padding:2vh 5vw 2.6vh; }
-    .track { display:flex; gap:4px; height:6px; align-items:center; }
-    .tick { flex:1; height:3px; border-radius:2px; background:#2a2a2a; transition:background .2s, height .2s; }
-    .tick.loaded { background:#555; }
-    .tick.active { background:#f4f4f4; height:6px; }
-    .tick.latest.active { background:#e8c66a; }
-    .tl-labels { display:flex; justify-content:space-between; margin-top:1vh; font-size:clamp(10px,1.3vh,15px); color:#8c8c8c; font-variant-numeric:tabular-nums; }
-    .credits { margin-top:1.4vh; font-size:clamp(8px,1vh,12px); color:#555; display:flex; justify-content:space-between; }
   </style>
 </head>
 <body>
-  <div class="screen">
-    <header>
-      <div>
-        <div class="eyebrow">Niederschlag · Schweiz</div>
-        <div id="frame-time">--:--</div>
-        <div id="frame-rel">&nbsp;</div>
-      </div>
-      <div class="clock">
-        <div id="clock">--:--</div>
-        <div id="date"></div>
-      </div>
-    </header>
+  <div id="map"></div>
 
-    <div class="mapwrap">
-      <div id="map"></div>
-      <div id="message">Lade Radardaten …</div>
+  <header>
+    <h1>Niederschlagsradar Schweiz</h1>
+    <div id="clock">--:--</div>
+  </header>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="timeline">
+    <div class="badge-wrap"><div id="badge">Radar: --</div></div>
+    <div class="scale" id="scale"></div>
+    <div class="meta">
+      <span>Radar: RainViewer · Relief: Esri, USGS, NOAA · Grenzen: Natural Earth</span>
+      <span id="status"></span>
     </div>
-
-    <footer>
-      <div class="track" id="track"></div>
-      <div class="tl-labels"><span id="tl-start"></span><span id="tl-end"></span></div>
-      <div class="credits">
-        <span>Radar: RainViewer</span>
-        <span>Karte © OpenStreetMap · © CARTO</span>
-        <span id="status"></span>
-      </div>
-    </footer>
   </div>
+
+  <div id="message">Lade Radardaten …</div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script>
 (() => {
-  // ---------- Konfiguration ----------
+  // ================= Konfiguration =================
   const API = 'https://api.rainviewer.com/public/weather-maps.json';
-  const HOME = { lat: 47.3769, lon: 8.5417, name: 'Zürich' };   // wie im Dashboard
-  const BOUNDS = [[45.80, 5.95], [47.82, 10.50]];               // Schweiz
-  const FRAME_MS = 650;          // Anzeigedauer pro Frame
-  const PAUSE_LAST_MS = 3000;    // Pause auf dem neuesten Frame
-  const REFRESH_MS = 5 * 60e3;   // neue Frames holen (RainViewer: alle 10 min neu)
-  const OPACITY = 0.8;
+  const BOUNDS = [[45.80, 5.95], [47.82, 10.50]];
+  const FRAME_MS = 650, PAUSE_LAST_MS = 3000, REFRESH_MS = 5 * 60e3;
+  const RADAR_OPACITY = 0.85;
+  const RATE_LIMIT = 85;          // RainViewer: 100 Requests/IP/min
   const TZ = 'Europe/Zurich';
+
+  // Farbskala (mm/h, Untergrenze → Farbe)
+  const SCALE = [
+    [0.1, '#cfe1ff'], [0.3, '#a6c8ff'], [0.5, '#7aa9f7'], [1, '#4a86e8'],
+    [2, '#2a5fcf'], [3, '#36a852'], [5, '#9ccc3a'], [10, '#f2dc2f'],
+    [20, '#f5a02c'], [30, '#e8502a'], [50, '#c41f4f'], [100, '#a446c8'],
+  ];
+
+  // Städte [Name, lat, lon, Klasse]
+  const CITIES = [
+    ['Zürich', 47.3769, 8.5417, 'major home'], ['Bern', 46.9480, 7.4474, 'major'], ['Basel', 47.5596, 7.5886, 'major'],
+    ['Genf', 46.2044, 6.1432, 'major'], ['Lausanne', 46.5197, 6.6323, 'major'], ['Luzern', 47.0502, 8.3093, 'major'],
+    ['St. Gallen', 47.4245, 9.3767, 'major'], ['Lugano', 46.0037, 8.9511, 'major'], ['Chur', 46.8499, 9.5329, 'major'],
+    ['Sitten', 46.2331, 7.3606, ''], ['Neuenburg', 46.9896, 6.9293, ''], ['Freiburg', 46.8065, 7.1620, ''],
+    ['Biel', 47.1368, 7.2468, ''], ['Schaffhausen', 47.6973, 8.6349, ''], ['Winterthur', 47.4988, 8.7237, ''],
+    ['Aarau', 47.3925, 8.0442, ''], ['Solothurn', 47.2088, 7.5323, ''], ['Thun', 46.7580, 7.6280, ''],
+    ['Interlaken', 46.6863, 7.8632, ''], ['Zug', 47.1662, 8.5155, ''], ['Schwyz', 47.0207, 8.6530, ''],
+    ['Altdorf', 46.8805, 8.6444, ''], ['Glarus', 47.0404, 9.0672, ''], ['Frauenfeld', 47.5536, 8.8987, ''],
+    ['Davos', 46.8027, 9.8360, ''], ['St. Moritz', 46.4908, 9.8355, ''], ['Bellinzona', 46.1946, 9.0175, ''],
+    ['Locarno', 46.1670, 8.7943, ''], ['Brig', 46.3159, 7.9878, ''], ['Zermatt', 46.0207, 7.7491, ''],
+    ['Martigny', 46.1028, 7.0726, ''], ['Delsberg', 47.3649, 7.3445, ''], ['La Chaux-de-Fonds', 47.1035, 6.8328, ''],
+    ['Yverdon', 46.7785, 6.6411, ''], ['Montreux', 46.4312, 6.9107, ''], ['Andermatt', 46.6356, 8.5938, ''],
+    ['Konstanz', 47.6603, 9.1758, ''], ['Mülhausen', 47.7508, 7.3359, ''], ['Freiburg i. Br.', 47.9990, 7.8421, ''],
+    ['Como', 45.8081, 9.0852, ''], ['Mailand', 45.4642, 9.1900, ''], ['Aosta', 45.7372, 7.3201, ''],
+    ['Annecy', 45.8992, 6.1294, ''], ['Besançon', 47.2380, 6.0244, ''], ['Bregenz', 47.5031, 9.7471, ''],
+    ['Vaduz', 47.1410, 9.5209, ''], ['Varese', 45.8206, 8.8251, ''], ['Chamonix', 45.9237, 6.8694, ''],
+    ['Ulm', 48.4011, 9.9876, ''], ['Stuttgart', 48.7758, 9.1829, ''], ['Innsbruck', 47.2692, 11.4041, ''],
+    ['Bozen', 46.4983, 11.3548, ''], ['Lyon', 45.7640, 4.8357, ''], ['Dijon', 47.3220, 5.0415, ''], ['Turin', 45.0703, 7.6869, ''],
+  ];
+
+  // RainViewer "Universal Blue" – Regenfarben je dBZ (rainviewer_api_colors_table.csv)
+  const UB_RAIN = {
+    '-10':'636159','-9':'66635a','-8':'69665c','-7':'6c685d','-6':'6f6b5f','-5':'726e61','-4':'757062','-3':'787364',
+    '-2':'7c7565','-1':'7f7867','0':'827b69','1':'857d6a','2':'88806c','3':'8b826d','4':'8e856f','5':'928871',
+    '6':'9e9375','7':'aa9e79','8':'b6a97e','9':'c2b482','10':'cec087','11':'d2c48b','12':'d6c88f','13':'dacc93',
+    '14':'ded097','15':'88ddee','16':'6cd1eb','17':'51c5e8','18':'36bae5','19':'1baee2','20':'00a3e0','21':'009ad5',
+    '22':'0091ca','23':'0088bf','24':'007fb4','25':'0077aa','26':'0070a3','27':'00699c','28':'006295','29':'005b8e',
+    '30':'005588','31':'005180','32':'004e78','33':'004a70','34':'004768','35':'ffee00','36':'ffe000','37':'ffd200',
+    '38':'ffc500','39':'ffb700','40':'ffaa00','41':'ff9f00','42':'ff9500','43':'ff8b00','44':'ff8100','45':'ff4400',
+    '46':'f23600','47':'e62800','48':'d91b00','49':'cd0d00','50':'c10000','51':'a80000','52':'8f0000','53':'760000',
+    '54':'5d0000','55':'ffaaff','56':'ff9fff','57':'ff95ff','58':'ff8bff','59':'ff81ff','60':'ff77ff','61':'ff6cff',
+    '62':'ff62ff','63':'ff58ff','64':'ff4eff','65':'ffffff',
+  };
 
   const $ = id => document.getElementById(id);
   const hm = new Intl.DateTimeFormat('de-CH', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
-  const dayFmt = new Intl.DateTimeFormat('de-CH', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const wd = new Intl.DateTimeFormat('de-CH', { timeZone: TZ, weekday: 'long' });
 
-  let map = null;
-  let frames = [];               // [{time, path, layer, loaded}]
-  let host = '';
-  let idx = 0;
-  let animTimer = null;
-  let lastFetch = 0;
-  let visible = false;
-  let loadingChain = false;
+  // ================= Umfärben: Universal Blue → dBZ → mm/h → eigene Skala =================
+  // Z-R-Beziehung wie MeteoSchweiz: Z = 316 · R^1.5
+  const dbzToMmh = dbz => Math.pow(Math.pow(10, dbz / 10) / 316, 1 / 1.5);
+  const hex = h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  const SCALE_RGB = SCALE.map(([v, c]) => [v, hex(c.slice(1))]);
+  function colorForMmh(r) {
+    let out = null;
+    for (const [v, rgb] of SCALE_RGB) { if (r >= v) out = rgb; else break; }
+    return out;
+  }
+  // 32×32×32-Würfel: RGB (5 bit) → Ziel-RGB oder -1, über den nächsten Tabelleneintrag
+  const LUT = (() => {
+    const entries = Object.entries(UB_RAIN).map(([d, h]) => [hex(h), +d]);
+    const lut = new Int32Array(32768).fill(-1);
+    for (let i = 0; i < 32768; i++) {
+      const r = ((i >> 10) & 31) * 8 + 4, g = ((i >> 5) & 31) * 8 + 4, b = (i & 31) * 8 + 4;
+      let best = 1e9, dbz = 0;
+      for (const [[er, eg, eb], d] of entries) {
+        const dist = (r - er) ** 2 + (g - eg) ** 2 + (b - eb) ** 2;
+        if (dist < best) { best = dist; dbz = d; }
+      }
+      const c = colorForMmh(dbzToMmh(dbz));
+      lut[i] = c ? (c[0] << 16) | (c[1] << 8) | c[2] : -1;
+    }
+    return lut;
+  })();
 
-  // RainViewer erlaubt 100 Requests/IP/min – wir bleiben mit Puffer darunter
-  const RATE_LIMIT = 85;
-  const reqTimes = [];
-  let tilesPerFrame = 12;   // wird nach dem ersten Frame gemessen
-  function recentRequests() {
-    const cutoff = Date.now() - 60000;
-    while (reqTimes.length && reqTimes[0] < cutoff) reqTimes.shift();
-    return reqTimes.length;
+  function recolor(ctx, w, h) {
+    const img = ctx.getImageData(0, 0, w, h), px = img.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const a = px[i + 3];
+      if (a < 12) { px[i + 3] = 0; continue; }
+      const c = LUT[((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3)];
+      if (c < 0) { px[i + 3] = 0; continue; }
+      px[i] = c >> 16; px[i + 1] = (c >> 8) & 255; px[i + 2] = c & 255;
+      px[i + 3] = a > 150 ? 255 : Math.min(255, a * 1.7);   // weiche Ränder behalten
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
-  const isVisible = () => window.innerWidth > 0 && window.innerHeight > 0;
+  const RadarLayer = L.GridLayer.extend({
+    // 512er-Kacheln mit Zoom-Offset −1: gleiche Schärfe, ¼ der Requests; URL-Zoom ≤ 7
+    initialize(url, opts) { this._url = url; L.GridLayer.prototype.initialize.call(this, opts); },
+    createTile(coords, done) {
+      const tile = document.createElement('canvas');
+      const size = this.getTileSize(); tile.width = size.x; tile.height = size.y;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const ctx = tile.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, size.x, size.y);
+          recolor(ctx, size.x, size.y);
+          done(null, tile);
+        } catch (e) { done(e, tile); }
+      };
+      img.onerror = () => done(new Error('tile'), tile);
+      img.src = this._url.replace('{z}', coords.z - 1).replace('{x}', coords.x).replace('{y}', coords.y);
+      return tile;
+    },
+  });
 
-  function message(text) {
-    const el = $('message');
-    if (text) { el.textContent = text; el.hidden = false; } else el.hidden = true;
-  }
+  // ================= Legende =================
+  $('legend').innerHTML = [...SCALE].reverse().map(([v, c]) =>
+    `<div class="row"><div class="lbl">${String(v).replace('.', ',')}</div><div class="sw" style="background:${c}"></div></div>`
+  ).join('') + '<div class="unit">mm/h</div>';
 
-  // ---------- Karte (erst initialisieren, wenn sichtbar: Leaflet braucht echte Grösse) ----------
+  // ================= Karte =================
+  let map = null, frames = [], host = '', idx = 0, animTimer = null, lastFetch = 0, visible = false, loadingChain = false;
+  const reqTimes = []; let tilesPerFrame = 12;
+  const recent = () => { const t = Date.now() - 60000; while (reqTimes.length && reqTimes[0] < t) reqTimes.shift(); return reqTimes.length; };
+  const message = t => { const el = $('message'); if (t) { el.textContent = t; el.hidden = false; } else el.hidden = true; };
+
   function initMap() {
     map = L.map('map', {
-      zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false,
-      doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false,
-      zoomSnap: 0.1, fadeAnimation: false, zoomAnimation: false, inertia: false
+      zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false,
+      boxZoom: false, keyboard: false, touchZoom: false, zoomSnap: 0.1, fadeAnimation: false, zoomAnimation: false, inertia: false
     });
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',
-      { subdomains: 'abcd', maxZoom: 12 }).addTo(map);
-    // Ortsnamen über dem Radar, damit sie lesbar bleiben
-    map.createPane('labels');
-    map.getPane('labels').style.zIndex = 450;
-    map.getPane('labels').style.pointerEvents = 'none';
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
-      { subdomains: 'abcd', maxZoom: 12, pane: 'labels' }).addTo(map);
+    map.createPane('base').style.zIndex = 200;
+    map.getPane('base').classList.add('base-pane');
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}',
+      { pane: 'base', maxNativeZoom: 9, maxZoom: 12 }).addTo(map);
 
-    L.circleMarker([HOME.lat, HOME.lon], {
-      pane: 'labels', radius: 5, weight: 2, color: '#000', fillColor: '#e8c66a', fillOpacity: 1, interactive: false
-    }).addTo(map);
+    map.createPane('borders').style.zIndex = 450;
+    map.getPane('borders').style.pointerEvents = 'none';
+    fetch('vendor/borders-alps.json').then(r => r.json()).then(gj =>
+      L.geoJSON(gj, { pane: 'borders', interactive: false, style: { color: '#2b2b2b', weight: 1.6, opacity: .75 } }).addTo(map)
+    ).catch(() => {});
+
+    map.createPane('cities').style.zIndex = 650;
+    map.getPane('cities').style.pointerEvents = 'none';
+    for (const [name, lat, lon, cls] of CITIES) {
+      L.marker([lat, lon], { pane: 'cities', interactive: false, keyboard: false,
+        icon: L.divIcon({ className: '', html: `<div class="city ${cls}">${name}</div>`, iconSize: null }) }).addTo(map);
+    }
     fit();
   }
-
   function fit() {
     map.invalidateSize(false);
-    map.fitBounds(BOUNDS, { padding: [8, 8], animate: false });
+    // Kopfzeile und Zeitleiste überdecken die Karte – Schweiz dazwischen einpassen
+    const top = document.querySelector('header').offsetHeight + 10;
+    const bottom = document.querySelector('.timeline').offsetHeight + 40;
+    map.fitBounds(BOUNDS, { paddingTopLeft: [10, top], paddingBottomRight: [10, bottom], animate: false });
   }
 
-  // ---------- Radar-Frames ----------
+  // ================= Frames =================
   function makeLayer(f) {
-    // 512er-Kacheln mit zoomOffset -1: gleiche Auflösung, ¼ der Requests. URL-Zoom bleibt ≤ 7.
-    const layer = L.tileLayer(`${host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`, {
-      tileSize: 512, zoomOffset: -1, maxNativeZoom: 8, maxZoom: 12,
-      opacity: 0, className: 'radar-layer', keepBuffer: 0, updateWhenIdle: true
+    const layer = new RadarLayer(`${host}${f.path}/512/{z}/{x}/{y}/2/1_0.png`, {
+      tileSize: 512, maxNativeZoom: 8, maxZoom: 12, opacity: 0, className: 'radar-layer', keepBuffer: 0, updateWhenIdle: true
     });
-    let count = 0;
-    f.errors = 0;
+    let count = 0; f.errors = 0;
     layer.on('tileloadstart', () => { count++; reqTimes.push(Date.now()); });
     layer.on('tileerror', () => { f.errors++; });
     layer.on('load', () => {
       tilesPerFrame = Math.max(count, 1);
-      if (f.errors) {
-        // z. B. 429 (Rate-Limit): Frame verwerfen und später erneut laden
-        map.removeLayer(layer); f.layer = null; f.loaded = false;
-        setTimeout(loadNext, 20000);
-      } else {
-        f.loaded = true;
-      }
-      renderTrack(); loadNext(); maybeStart();
+      if (f.errors) { map.removeLayer(layer); f.layer = null; f.loaded = false; setTimeout(loadNext, 20000); }
+      else f.loaded = true;
+      renderScale(); loadNext(); maybeStart();
     });
     return layer;
   }
-
-  // Frames nacheinander laden (neuester zuerst) – schont das Rate-Limit
   function loadNext() {
     const next = [...frames].reverse().find(f => !f.layer);
     if (!next || !map) { loadingChain = false; return; }
     loadingChain = true;
     if (next.pending) return;
-    if (recentRequests() + tilesPerFrame > RATE_LIMIT) {
-      next.pending = true;
-      setTimeout(() => { next.pending = false; loadNext(); }, 3000);
-      return;
+    if (recent() + tilesPerFrame > RATE_LIMIT) {
+      next.pending = true; setTimeout(() => { next.pending = false; loadNext(); }, 3000); return;
     }
     next.layer = makeLayer(next).addTo(map);
   }
-
   function maybeStart() {
-    if (!animTimer && visible && frames.some(f => f.loaded)) {
-      message(null);
-      idx = frames.length - 1;
-      step();
-    }
+    if (!animTimer && visible && frames.some(f => f.loaded)) { message(null); idx = frames.length - 1; step(); }
   }
-
   function show(i) {
-    frames.forEach((f, j) => f.layer && f.layer.setOpacity(j === i ? OPACITY : 0));
-    const f = frames[i];
-    $('frame-time').textContent = hm.format(new Date(f.time * 1000));
-    const mins = Math.max(0, Math.round((Date.now() / 1000 - f.time) / 60));
-    const isLatest = i === frames.length - 1;
-    const rel = $('frame-rel');
-    rel.textContent = isLatest ? `neuester Stand · vor ${mins} Min` : `vor ${mins} Min`;
-    rel.classList.toggle('now', isLatest);
-    renderTrack();
+    frames.forEach((f, j) => f.layer && f.layer.setOpacity(j === i ? RADAR_OPACITY : 0));
+    const f = frames[i], d = new Date(f.time * 1000);
+    const badge = $('badge');
+    badge.textContent = `${f.isForecast ? 'Prognose' : 'Radar'}: ${wd.format(d)} ${hm.format(d)}`;
+    badge.classList.toggle('forecast', !!f.isForecast);
+    renderScale();
   }
-
   function step() {
     clearTimeout(animTimer);
-    // nur geladene Frames zeigen
     let tries = frames.length;
     while (tries-- > 0 && !frames[idx].loaded) idx = (idx + 1) % frames.length;
     show(idx);
-    const delay = idx === frames.length - 1 ? PAUSE_LAST_MS : FRAME_MS;
+    const lastPast = frames.map(f => !f.isForecast).lastIndexOf(true);
+    const delay = (idx === frames.length - 1 || idx === lastPast) ? PAUSE_LAST_MS : FRAME_MS;
     animTimer = setTimeout(() => { idx = (idx + 1) % frames.length; step(); }, delay);
   }
-
   function stop() { clearTimeout(animTimer); animTimer = null; }
 
-  function renderTrack() {
-    const track = $('track');
-    if (track.children.length !== frames.length) {
-      track.innerHTML = frames.map(() => '<div class="tick"></div>').join('');
+  // Zeitleiste: Stundenmarken, Vergangenheit, Prognosebereich, Jetzt-Linie, Cursor
+  function renderScale() {
+    const el = $('scale');
+    if (!frames.length) { el.innerHTML = '<div class="track"></div>'; return; }
+    const t0 = frames[0].time, t1 = frames[frames.length - 1].time;
+    const pad = 15 * 60, a = t0 - pad, b = Math.max(t1, Date.now() / 1000) + pad;
+    const pos = t => ((t - a) / (b - a) * 100).toFixed(3) + '%';
+    const now = Date.now() / 1000;
+    const lastPast = [...frames].reverse().find(f => !f.isForecast);
+    let html = '<div class="track"></div>';
+    html += `<div class="past" style="left:${pos(t0)};width:calc(${pos(lastPast ? lastPast.time : t0)} - ${pos(t0)})"></div>`;
+    const fc = frames.filter(f => f.isForecast);
+    if (fc.length) html += `<div class="fc" style="left:${pos(fc[0].time)};width:calc(${pos(fc[fc.length - 1].time)} - ${pos(fc[0].time)})"></div>`;
+    for (let h = Math.ceil(a / 1800) * 1800; h <= b; h += 1800) {
+      const full = h % 3600 === 0;
+      html += `<div class="hour" style="left:${pos(h)};${full ? '' : 'opacity:.55'}">${full ? hm.format(new Date(h * 1000)) : '&nbsp;'}</div>`;
     }
-    [...track.children].forEach((el, j) => {
-      el.classList.toggle('loaded', !!frames[j].loaded);
-      el.classList.toggle('active', !!animTimer && j === idx);
-      el.classList.toggle('latest', j === frames.length - 1);
-    });
-    if (frames.length) {
-      $('tl-start').textContent = hm.format(new Date(frames[0].time * 1000));
-      $('tl-end').textContent = hm.format(new Date(frames[frames.length - 1].time * 1000));
-    }
+    html += `<div class="nowline" style="left:${pos(now)}"></div>`;
+    if (animTimer && frames[idx]) html += `<div class="cursor" style="left:${pos(frames[idx].time)}"></div>`;
+    el.innerHTML = html;
   }
 
   async function refresh() {
@@ -246,19 +336,19 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       host = data.host;
-      const past = (data.radar && data.radar.past) || [];
-      if (!past.length) throw new Error('keine Radarbilder');
-
-      // Bestehende Layer weiterverwenden, veraltete entfernen
+      const list = [
+        ...((data.radar && data.radar.past) || []).map(p => ({ ...p, isForecast: false })),
+        ...((data.radar && data.radar.nowcast) || []).map(p => ({ ...p, isForecast: true })),
+      ];
+      if (!list.length) throw new Error('keine Radarbilder');
       const byPath = new Map(frames.map(f => [f.path, f]));
-      const next = past.map(p => byPath.get(p.path) || { time: p.time, path: p.path, layer: null, loaded: false });
+      const next = list.map(p => byPath.get(p.path) || { time: p.time, path: p.path, isForecast: p.isForecast, layer: null, loaded: false });
       const keep = new Set(next.map(f => f.path));
       frames.forEach(f => { if (!keep.has(f.path) && f.layer) map.removeLayer(f.layer); });
       frames = next;
       if (idx >= frames.length) idx = frames.length - 1;
-
-      $('status').textContent = 'Stand ' + hm.format(new Date((data.generated || past[past.length - 1].time) * 1000));
-      renderTrack();
+      $('status').textContent = 'Stand ' + hm.format(new Date((data.generated || list[list.length - 1].time) * 1000));
+      renderScale();
       if (!loadingChain) loadNext();
       if (!frames.some(f => f.loaded)) message('Lade Radardaten …');
     } catch (e) {
@@ -267,31 +357,23 @@
     }
   }
 
-  // ---------- Sichtbarkeit: das iframe ist im Wrapper meist display:none ----------
+  // ================= Sichtbarkeit (iframe im Wrapper ist meist display:none) =================
+  const isVisible = () => window.innerWidth > 0 && window.innerHeight > 0;
   function checkVisibility() {
-    const now = isVisible();
-    if (now && !visible) {
+    const v = isVisible();
+    if (v && !visible) {
       visible = true;
       if (!map) initMap(); else fit();
       if (Date.now() - lastFetch > REFRESH_MS) refresh();
       maybeStart();
-    } else if (!now && visible) {
-      visible = false;
-      stop();
-    } else if (now && Date.now() - lastFetch > REFRESH_MS) {
-      refresh();
-    }
+    } else if (!v && visible) { visible = false; stop(); }
+    else if (v && Date.now() - lastFetch > REFRESH_MS) refresh();
   }
   window.addEventListener('resize', () => { checkVisibility(); if (map && visible) fit(); });
   setInterval(checkVisibility, 1000);
-
-  function tickClock() {
-    const n = new Date();
-    $('clock').textContent = hm.format(n);
-    $('date').textContent = dayFmt.format(n);
-  }
-  tickClock(); setInterval(tickClock, 1000);
-
+  setInterval(() => { $('clock').textContent = hm.format(new Date()); }, 1000);
+  $('clock').textContent = hm.format(new Date());
+  renderScale();
   checkVisibility();
 })();
 </script>
