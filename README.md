@@ -49,7 +49,7 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 - **news.html** und **news-feed.php** liefern die SRF-News per RSS, serverseitig 5 min gecacht.
 - **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.
 - **countdown.html** ist ein animierter Countdown bis Neujahr mit Funkeln und Feuerwerk. In den letzten 10 s läuft ein grosser Sekunden-Countdown, danach folgt 24 h lang „Prosit Neujahr“, anschliessend startet er automatisch fürs nächste Jahr. Testen mit `countdown.html?test=15`.
-- **radar.html** zeigt das Niederschlagsradar Schweiz (RainViewer, letzte ~2 h). Kartenrahmen und Leaflet sind lokal (`vendor/leaflet/`). Die Seite lädt nur, solange sie sichtbar ist, und bleibt unter RainViewers Limit von 100 Requests/min.
+- **radar.html** zeigt das Niederschlagsradar Schweiz im Stil klassischer Schweizer Radarkarten: graugrünes Relief, Seen, Landesgrenzen, Städte, Legende in mm/h und eine Zeitleiste. Die Daten kommen von RainViewer (letzte ~2 h). Die Kacheln werden im Browser über die RainViewer-Farbtabelle in mm/h zurückgerechnet und neu eingefärbt. Die Zeitleiste kann bereits Prognose-Frames darstellen. Leaflet, Grenzen und Seen liegen lokal unter `vendor/`. Die Seite lädt nur, solange sie sichtbar ist, und bleibt unter RainViewers Limit von 100 Requests/min.
 - **wordclock.html** ist die Wortuhr.
 
 ## Installation / Update
