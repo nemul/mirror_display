@@ -12,6 +12,13 @@ install -m 644 mpr121-toggle/requirements.txt "$APP/requirements.txt"
 [ -d "$APP/venv" ] || python3 -m venv "$APP/venv"
 "$APP/venv/bin/pip" install -q -r "$APP/requirements.txt"
 
+echo "→ PHP-Erweiterungen"
+# tram-hb-feed.php braucht DOM/XML für die OJP-Antworten
+if ! php -r 'exit(class_exists("DOMDocument") ? 0 : 1);'; then
+  sudo apt-get install -y php-xml
+  sudo systemctl restart apache2
+fi
+
 echo "→ Webseiten"
 sudo mkdir -p "$WEB"
 sudo rsync -a --exclude status.json --exclude cache/ web/wordclock/ "$WEB/"
