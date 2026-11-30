@@ -18,10 +18,10 @@
 </style>
 </head>
 <body>
-  <iframe id="dakboard" src="http://localhost/screenload.php"></iframe>
+  <iframe id="dakboard" data-src="http://localhost/screenload.php" data-unload-after="0"></iframe>
   <iframe id="wordclock" src="wordclock.html"></iframe>
   <iframe id="countdown" src="countdown.html"></iframe>
-  <iframe id="departures" src="https://ap.totonic.ch/fp.html"></iframe>
+  <iframe id="departures" data-src="https://ap.totonic.ch/fp.html" data-unload-after="600"></iframe>
   <iframe id="news" src="news.html"></iframe>
   <iframe id="dashboard" src="dashboard.html"></iframe>
   <iframe id="radar" src="radar.html"></iframe>
@@ -31,11 +31,29 @@
 const PAGES = ['dakboard', 'wordclock', 'countdown', 'departures', 'news', 'dashboard', 'radar', 'comic'];
 let current = null;
 
+// Externe Seiten (data-src) werden erst beim Anzeigen geladen und nach
+// data-unload-after Sekunden im Hintergrund wieder entladen (0 = sofort).
+// Sie laufen sonst unsichtbar weiter und belasten den Pi dauerhaft.
+const unloadTimers = {};
+function ensureLoaded(el) {
+  clearTimeout(unloadTimers[el.id]);
+  if (el.dataset.src && el.getAttribute('src') !== el.dataset.src) el.setAttribute('src', el.dataset.src);
+}
+function scheduleUnload(el) {
+  if (!el.dataset.src || !el.getAttribute('src') || el.getAttribute('src') === 'about:blank') return;
+  clearTimeout(unloadTimers[el.id]);
+  unloadTimers[el.id] = setTimeout(() => {
+    if (current !== el.id) el.setAttribute('src', 'about:blank');
+  }, (parseInt(el.dataset.unloadAfter || '600', 10)) * 1000);
+}
+
 function show(mode) {
-  if (!PAGES.includes(mode)) mode = 'dakboard';
+  if (!PAGES.includes(mode)) mode = 'dashboard';
   if (mode === current) return;          // nur bei Wechsel das DOM anfassen
   for (const name of PAGES) {
-    document.getElementById(name).style.display = (mode === name) ? 'block' : 'none';
+    const el = document.getElementById(name);
+    if (mode === name) { ensureLoaded(el); el.style.display = 'block'; }
+    else { el.style.display = 'none'; scheduleUnload(el); }
   }
   current = mode;
   // Seiten sofort informieren (Animationen pausieren/fortsetzen, Daten nachladen)

@@ -44,7 +44,7 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 
 ### Seiten
 
-- **index.html** ist der Wrapper. Er pollt `status.json` und schaltet die iframes um.
+- **index.html** ist der Wrapper. Er wartet per Long-Polling (`status-wait.php`) auf Änderungen in `status.json` und schaltet die iframes um. Externe Seiten (DAKboard, Abfahrten) lädt er erst beim Anzeigen und entlädt sie im Hintergrund wieder: DAKboard sofort, die Abfahrten nach 10 min.
 - **dashboard.html** zeigt Uhr, Wetter (Open-Meteo), Kalender (`calendar-feed.php`) sowie USD/EUR/CHF und BTC.
 - **news.html** und **news-feed.php** liefern die SRF-News per RSS, serverseitig 5 min gecacht.
 - **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.

@@ -28,9 +28,8 @@
       font-size:clamp(64px,13vh,170px); font-weight:200; letter-spacing:-.04em; line-height:1; margin:1.4vh 0 6vh;
       background:linear-gradient(180deg,#fff 10%,#e8c66a 60%,#b8892e 100%);
       -webkit-background-clip:text; background-clip:text; color:transparent;
-      animation:glow 4s ease-in-out infinite;
+      filter:drop-shadow(0 0 .08em rgba(232,198,106,.3));
     }
-    @keyframes glow { 0%,100% { filter:drop-shadow(0 0 .0em rgba(232,198,106,0)); } 50% { filter:drop-shadow(0 0 .12em rgba(232,198,106,.45)); } }
 
     .days { font-size:clamp(90px,21vh,260px); font-weight:200; line-height:.9; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
     .label { margin-top:1vh; font-size:clamp(11px,1.5vh,18px); letter-spacing:.3em; text-transform:uppercase; color:#9a9a9a; padding-left:.3em; }
@@ -202,7 +201,7 @@
     const MAX_PARTICLES = 1600;
 
     function fit() {
-      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      DPR = 0.5;   // halbe Auflösung: ¼ der Pixel, für Funken/Feuerwerk optisch kaum sichtbar
       const w = Math.round(innerWidth * DPR), h = Math.round(innerHeight * DPR);
       if (w === W && h === H) return;
       W = cv.width = w; H = cv.height = h;
@@ -236,7 +235,7 @@
     function bigShow() { for (let i = 0; i < 6; i++) setTimeout(launch, i * 180); }
 
     let last = performance.now(), nextAuto = 0;
-    let sleeping = false;
+    let sleeping = false, lastDraw = 0;
     const wake = () => { if (sleeping && isShown()) { sleeping = false; last = performance.now(); requestAnimationFrame(frame); } };
     window.addEventListener('mirror-visibility', wake);
     setInterval(wake, 1000);
@@ -249,6 +248,8 @@
         sleeping = true;
         return;                       // wird per 'mirror-visibility' oder Timer wieder geweckt
       }
+      if (t - lastDraw < 32) { requestAnimationFrame(frame); return; }   // max. ~30 fps
+      lastDraw = t;
       fit();
       const dt = Math.min(3, (t - last) / 16.67); last = t;
 
