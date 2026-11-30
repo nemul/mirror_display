@@ -34,4 +34,4 @@ do {
     usleep(STEP_US);
 } while (microtime(true) < $deadline);
 
-echo json_encode(['mode' => $mode ?? ($known ?: 'dakboard')]);
+echo json_encode(['mode' => $mode ?? ($known ?: 'dashboard')]);

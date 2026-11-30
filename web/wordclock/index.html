@@ -6,7 +6,6 @@
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; }
   iframe { position:absolute; top:0; left:0; width:100%; height:100%; border:0; }
-  #dakboard { z-index:1; }
   #wordclock { z-index:2; display:none; }
   #countdown { z-index:3; display:none; }
   #radar { z-index:7; display:none; }
@@ -18,7 +17,6 @@
 </style>
 </head>
 <body>
-  <iframe id="dakboard" data-src="http://localhost/screenload.php" data-unload-after="0"></iframe>
   <iframe id="wordclock" src="wordclock.html"></iframe>
   <iframe id="countdown" src="countdown.html"></iframe>
   <iframe id="departures" data-src="https://ap.totonic.ch/fp.html" data-unload-after="600"></iframe>
@@ -28,11 +26,11 @@
   <iframe id="comic" src="comic.html"></iframe>
 
 <script>
-const PAGES = ['dakboard', 'wordclock', 'countdown', 'departures', 'news', 'dashboard', 'radar', 'comic'];
+const PAGES = ['wordclock', 'countdown', 'departures', 'news', 'dashboard', 'radar', 'comic'];
 let current = null;
 
 // Externe Seiten (data-src) werden erst beim Anzeigen geladen und nach
-// data-unload-after Sekunden im Hintergrund wieder entladen (0 = sofort).
+// data-unload-after Sekunden im Hintergrund wieder entladen.
 // Sie laufen sonst unsichtbar weiter und belasten den Pi dauerhaft.
 const unloadTimers = {};
 function ensureLoaded(el) {

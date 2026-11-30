@@ -1,6 +1,6 @@
 # mirror_display
 
-Smart-Mirror auf einem **Raspberry Pi 5** (DAKboard OS) mit hochkant montiertem Display und
+Smart-Mirror auf einem **Raspberry Pi 4 (2 GB)** (läuft auf dem DAKboard-OS-Image, ohne DAKboard-Dienst) mit hochkant montiertem Display und
 kapazitiver Touch-Steuerung über einen **Adafruit MPR121** (I2C).
 
 Chromium läuft im Kiosk-Modus und lädt die lokale Wrapper-Seite `index.html`. Diese pollt
@@ -11,7 +11,7 @@ Python-Touch-Service.
 MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄──pollt (1 s)── index.html (Chromium Kiosk)
                      │                                                        │
                      └── xrandr / xset (HDMI ein/aus)                         └── iframes: dashboard, departures,
-                                                                                   news, wordclock, countdown, radar, comic, dakboard
+                                                                                   news, wordclock, countdown, radar, comic
 ```
 
 ## Pin-Belegung
@@ -35,7 +35,7 @@ Neue Seite hinzufügen: HTML nach `web/wordclock/`, ein iframe plus Eintrag in d
 ## Struktur
 
 ```
-mpr121-toggle/   Touch-Service (Python), requirements.txt, .env.example
+mpr121-toggle/   Touch-Service (Python), requirements.txt
 systemd/         mpr121-toggle.service
 startup/         browser.sh (Chromium-Kiosk, von DAKOS aufgerufen)
 web/wordclock/   Wrapper + Seiten (→ /var/www/html/wordclock/), vendor/leaflet/
@@ -44,7 +44,7 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 
 ### Seiten
 
-- **index.html** ist der Wrapper. Er wartet per Long-Polling (`status-wait.php`) auf Änderungen in `status.json` und schaltet die iframes um. Externe Seiten (DAKboard, Abfahrten) lädt er erst beim Anzeigen und entlädt sie im Hintergrund wieder: DAKboard sofort, die Abfahrten nach 10 min.
+- **index.html** ist der Wrapper. Er wartet per Long-Polling (`status-wait.php`) auf Änderungen in `status.json` und schaltet die iframes um. Die externe Abfahrtsseite lädt er erst beim Anzeigen und entlädt sie nach 10 min im Hintergrund wieder.
 - **dashboard.html** zeigt Uhr, Wetter (Open-Meteo), Kalender (`calendar-feed.php`) sowie USD/EUR/CHF und BTC.
 - **news.html** und **news-feed.php** liefern die SRF-News per RSS, serverseitig 5 min gecacht.
 - **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.
@@ -58,13 +58,6 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 ```bash
 git clone https://github.com/nemul/mirror_display.git ~/mirror_display
 cd ~/mirror_display && ./deploy.sh
-```
-
-Optional für DAKboard-API-Calls:
-
-```bash
-cp mpr121-toggle/.env.example /home/dakboard/mpr121-toggle/.env
-chmod 600 /home/dakboard/mpr121-toggle/.env   # Werte eintragen
 ```
 
 Google-Kalender verbinden:
@@ -86,5 +79,5 @@ sudo systemctl restart dakos-browser     # nötig nach Änderungen an index.html
 
 ## Secrets
 
-Keine Zugangsdaten im Repo. Der DAKboard-Key kommt aus `.env`, die Kalender-URL aus `/etc/magic-mirror/`.
-`.gitignore` schliesst `.env`, Logs und Backups aus.
+Keine Zugangsdaten im Repo. Die Kalender-URL kommt aus `/etc/magic-mirror/`.
+`.gitignore` schliesst `.env`, Logs, Backups und den Cache aus.

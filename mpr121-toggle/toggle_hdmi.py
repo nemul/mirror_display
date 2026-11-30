@@ -13,21 +13,16 @@ Pin-Belegung:
 Die Belegung steht in PAGES; 'double' aktiviert Doppeltipp für einen Pin.
 
 Der Modus wird nach /var/www/html/wordclock/status.json geschrieben; der
-Wrapper index.html pollt die Datei jede Sekunde und blendet das passende
-iframe ein.
+Wrapper index.html wartet per Long-Polling (status-wait.php) auf Änderungen
+und blendet das passende iframe ein.
 
 Robuste Version: Flankenerkennung statt blockierender while-Schleifen pro Pin,
 plus kurze Ignorier-Phase nach jedem Display-/Screen-Wechsel (gegen elektrische
 Störspitzen beim Umschalten).
-
-Optional (aktuell keinem Pin zugeordnet): run_api_call() schaltet DAKboard-
-Screens per API. Zugangsdaten kommen aus der Umgebung (DAKBOARD_API_KEY,
-DAKBOARD_DEVICE_ID), z. B. über /home/dakboard/mpr121-toggle/.env.
 """
 import time
 import os
 import json
-import threading
 import subprocess
 import logging
 import board
@@ -54,9 +49,9 @@ display_on = True
 HDMI_NAME = 'HDMI-2'
 ROTATION = 'left'
 
-# Anzeige-Status (dashboard / departures / news / wordclock / countdown / dakboard)
+# Anzeige-Status (dashboard / departures / news / wordclock / countdown / radar / comic)
 STATUS_FILE = '/var/www/html/wordclock/status.json'
-current_mode = 'dakboard'
+current_mode = 'dashboard'
 
 # Nach einem Umschalten (Screen/Wordclock/Radar/HDMI) wird die Touch-Auswertung
 # für diese Zeit ausgesetzt, um Störspitzen beim Bildschirmwechsel zu ignorieren.
@@ -106,35 +101,8 @@ def toggle_hdmi():
     logging.info(f"Toggled HDMI to {state}")
 
 
-def run_api_call(screen_id):
-    """API-Call zu DAKboard mittels curl, läuft in eigenem Thread (non-blocking)."""
-    api_key = os.environ.get('DAKBOARD_API_KEY', '')
-    device_id = os.environ.get('DAKBOARD_DEVICE_ID', '')
-    if not api_key or not device_id:
-        logging.error("DAKBOARD_API_KEY/DAKBOARD_DEVICE_ID nicht gesetzt - API-Call übersprungen")
-        return
-
-    def worker():
-        url = f"https://dakboard.com/api/2/devices/{device_id}?api_key={api_key}"
-        cmd = [
-            "curl", "--silent", "--location",
-            "--request", "PUT",
-            url,
-            "--data-raw", f"screen_id={screen_id}"
-        ]
-        logging.info(f"Sending API call for screen {screen_id} via curl")
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-            logging.info(f"CURL Response: {result.stdout.strip()}")
-        except subprocess.CalledProcessError as e:
-            # Nicht {e} loggen: enthält die URL inkl. API-Key
-            logging.error(f"CURL API call failed for screen {screen_id} (exit {e.returncode})")
-
-    threading.Thread(target=worker, daemon=True).start()
-
-
 def set_mode(mode):
-    """mode: 'dashboard' / 'departures' / 'news' / 'wordclock' / 'countdown' / 'dakboard' - schreibt status.json für den Wrapper."""
+    """mode: Seitenname aus PAGES - schreibt status.json für den Wrapper."""
     try:
         with open(STATUS_FILE, 'w') as f:
             json.dump({"mode": mode}, f)
@@ -150,7 +118,7 @@ def start_ignore_phase():
     logging.info(f"Touch-Ignorierphase gestartet ({IGNORE_AFTER_SWITCH}s)")
 
 
-logging.info("Starting MPR121 xrandr & DAKboard toggle service (Portrait mode, edge-triggered)")
+logging.info("Starting MPR121 touch service (Portrait mode, edge-triggered, double-tap)")
 
 def activate(mode, pin, kind):
     """Modus setzen, offene Doppeltipps verwerfen und Ignorier-Phase starten."""

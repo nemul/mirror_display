@@ -11,8 +11,6 @@ User=dakboard
 WorkingDirectory=/home/dakboard/mpr121-toggle
 Environment="DISPLAY=:0.0"
 Environment="XAUTHORITY=/home/dakboard/.Xauthority"
-# Optional: DAKBOARD_API_KEY / DAKBOARD_DEVICE_ID (siehe .env.example)
-EnvironmentFile=-/home/dakboard/mpr121-toggle/.env
 ExecStartPre=/bin/sleep 15
 ExecStart=/home/dakboard/mpr121-toggle/venv/bin/python /home/dakboard/mpr121-toggle/toggle_hdmi.py
 Restart=always
