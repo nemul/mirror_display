@@ -16,7 +16,10 @@ echo "→ PHP-Erweiterungen"
 # tram-hb-feed.php braucht DOM/XML für die OJP-Antworten
 if ! php -r 'exit(class_exists("DOMDocument") ? 0 : 1);'; then
   sudo apt-get update -q && sudo apt-get install -y php-xml
-  sudo systemctl restart apache2
+  # laufenden Webserver/PHP-Dienst neu starten, damit die Erweiterung geladen wird
+  for svc in lighttpd nginx php8.2-fpm apache2; do
+    if systemctl is-active --quiet "$svc"; then sudo systemctl restart "$svc"; fi
+  done
 fi
 
 echo "→ Webseiten"
