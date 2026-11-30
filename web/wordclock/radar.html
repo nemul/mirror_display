@@ -371,7 +371,12 @@
   }
 
   // ================= Sichtbarkeit (iframe im Wrapper ist meist display:none) =================
-  const isVisible = () => window.innerWidth > 0 && window.innerHeight > 0;
+  // Sichtbar im Wrapper? (iframe mit display:none → false; Seite allein geöffnet → true)
+  const isShown = () => {
+    try { const fe = window.frameElement; return !fe || fe.ownerDocument.defaultView.getComputedStyle(fe).display !== 'none'; }
+    catch (e) { return true; }
+  };
+  const isVisible = () => isShown() && window.innerWidth > 0 && window.innerHeight > 0;
   function checkVisibility() {
     const v = isVisible();
     if (v && !visible) {
@@ -383,6 +388,7 @@
     else if (v && Date.now() - lastFetch > REFRESH_MS) refresh();
   }
   window.addEventListener('resize', () => { checkVisibility(); if (map && visible) fit(); });
+  window.addEventListener('mirror-visibility', checkVisibility);
   setInterval(checkVisibility, 1000);
   setInterval(() => { $('clock').textContent = hm.format(new Date()); }, 1000);
   $('clock').textContent = hm.format(new Date());

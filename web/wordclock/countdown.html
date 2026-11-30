@@ -97,6 +97,12 @@
 
 <script>
 (() => {
+  // Sichtbar im Wrapper? (iframe mit display:none → false; Seite allein geöffnet → true)
+  const isShown = () => {
+    try { const fe = window.frameElement; return !fe || fe.ownerDocument.defaultView.getComputedStyle(fe).display !== 'none'; }
+    catch (e) { return true; }
+  };
+
   const params = new URLSearchParams(location.search);
   const TEST = Math.max(0, parseInt(params.get('test') || '0', 10));
   const CELEBRATE_MS = TEST ? 30000 : 24 * 3600 * 1000;
@@ -230,7 +236,19 @@
     function bigShow() { for (let i = 0; i < 6; i++) setTimeout(launch, i * 180); }
 
     let last = performance.now(), nextAuto = 0;
+    let sleeping = false;
+    const wake = () => { if (sleeping && isShown()) { sleeping = false; last = performance.now(); requestAnimationFrame(frame); } };
+    window.addEventListener('mirror-visibility', wake);
+    setInterval(wake, 1000);
+
     function frame(t) {
+      // Im Wrapper ist das iframe meist display:none (Grösse 0) – dann nicht zeichnen,
+      // nur alle 500 ms nachsehen, ob es wieder sichtbar ist. Spart dauerhaft CPU.
+      if (!isShown()) {
+        last = performance.now();
+        sleeping = true;
+        return;                       // wird per 'mirror-visibility' oder Timer wieder geweckt
+      }
       fit();
       const dt = Math.min(3, (t - last) / 16.67); last = t;
 

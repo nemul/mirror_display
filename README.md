@@ -25,7 +25,7 @@ MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄
 | 4 | Wortuhr · **doppelt tippen:** Comic des Tages (`comic.html`) |
 | 5 | Countdown bis Neujahr (`countdown.html`) · **doppelt tippen:** Niederschlagsradar (`radar.html`) |
 
-Die Belegung steht in `PAGES` in `toggle_hdmi.py`. Pins mit `'double'` warten 0,45 s auf einen
+Die Belegung steht in `PAGES` in `toggle_hdmi.py`. Pins mit `'double'` warten 0,35 s auf einen
 zweiten Tipp, alle anderen schalten sofort. Nach jedem Umschalten werden Touches 1,5 s lang
 ignoriert, um Störspitzen beim Bildschirmwechsel abzufangen.
 

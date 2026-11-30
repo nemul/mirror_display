@@ -73,7 +73,7 @@ PAGES = {
     4: {'single': 'wordclock', 'double': 'comic'},
     5: {'single': 'countdown', 'double': 'radar'},
 }
-DOUBLE_TAP_WINDOW = 0.45  # Sekunden zwischen zwei Tipps
+DOUBLE_TAP_WINDOW = 0.35  # Sekunden zwischen zwei Tipps (kürzer = flinker, länger = toleranter)
 pending_tap = {}          # pin -> Zeitpunkt, bis zu dem ein zweiter Tipp zählt
 
 

@@ -104,7 +104,7 @@
     current = 0;
     showPage(0);
     clearInterval(pageTimer);
-    if (pages.length > 1) pageTimer = setInterval(() => showPage((current + 1) % pages.length), PAGE_MS);
+    if (pages.length > 1) pageTimer = setInterval(() => { if (isShown()) showPage((current + 1) % pages.length); }, PAGE_MS);
   }
 
   function showPage(i) {
@@ -127,15 +127,22 @@
   }
 
   // Nur laden, wenn sichtbar (iframe im Wrapper ist meist display:none) – und beim Tageswechsel neu
+  // Sichtbar im Wrapper? (iframe mit display:none → false; Seite allein geöffnet → true)
+  const isShown = () => {
+    try { const fe = window.frameElement; return !fe || fe.ownerDocument.defaultView.getComputedStyle(fe).display !== 'none'; }
+    catch (e) { return true; }
+  };
   let visible = false;
-  setInterval(() => {
-    const v = innerWidth > 0 && innerHeight > 0;
+  const check = () => {
+    const v = isShown() && innerWidth > 0 && innerHeight > 0;
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' });
     if (v && (!visible || Date.now() - lastFetch > REFRESH_MS || !lastDate.startsWith(today))) {
       if (!visible || Date.now() - lastFetch > 60000) load();
     }
     visible = v;
-  }, 1000);
+  };
+  window.addEventListener('mirror-visibility', check);
+  setInterval(check, 1000);
 })();
 </script>
 </body>

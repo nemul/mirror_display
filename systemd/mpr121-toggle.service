@@ -4,6 +4,8 @@ After=display-manager.service
 Wants=display-manager.service
 
 [Service]
+# Touch-Auswertung bevorzugen, damit ein ausgelasteter Browser sie nicht verzögert
+Nice=-5
 Type=simple
 User=dakboard
 WorkingDirectory=/home/dakboard/mpr121-toggle
