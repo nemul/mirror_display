@@ -10,6 +10,7 @@
   #countdown { z-index:3; display:none; }
   #radar { z-index:7; display:none; }
   #comic { z-index:8; display:none; }
+  #tram_hb { z-index:9; display:none; }
   #departures { z-index:4; display:none; }
   #news { z-index:5; display:none; }
   #dashboard { z-index:6; display:none; }
@@ -24,9 +25,10 @@
   <iframe id="dashboard" src="dashboard.html"></iframe>
   <iframe id="radar" src="radar.html"></iframe>
   <iframe id="comic" src="comic.html"></iframe>
+  <iframe id="tram_hb" src="tram-hb.html"></iframe>
 
 <script>
-const PAGES = ['wordclock', 'countdown', 'departures', 'news', 'dashboard', 'radar', 'comic'];
+const PAGES = ['wordclock', 'countdown', 'departures', 'news', 'dashboard', 'radar', 'comic', 'tram_hb'];
 let current = null;
 
 // Externe Seiten (data-src) werden erst beim Anzeigen geladen und nach

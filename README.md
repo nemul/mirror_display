@@ -20,7 +20,7 @@ MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄
 |-----|----------|
 | 0 | HDMI-2 ein/aus (xrandr + DPMS) |
 | 1 | Dashboard (`dashboard.html`) |
-| 2 | Abfahrten (`https://ap.totonic.ch/fp.html`) |
+| 2 | Abfahrten (`https://ap.totonic.ch/fp.html`) · **doppelt tippen:** Winzerstrasse → Zürich HB, Echtzeit (`tram-hb.html`) |
 | 3 | News (`news.html`, SRF-RSS) |
 | 4 | Wortuhr · **doppelt tippen:** Comic des Tages (`comic.html`) |
 | 5 | Countdown bis Neujahr (`countdown.html`) · **doppelt tippen:** Niederschlagsradar (`radar.html`) |
@@ -51,6 +51,7 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 - **countdown.html** ist ein animierter Countdown bis Neujahr mit Funkeln und Feuerwerk. In den letzten 10 s läuft ein grosser Sekunden-Countdown, danach folgt 24 h lang „Prosit Neujahr“, anschliessend startet er automatisch fürs nächste Jahr. Testen mit `countdown.html?test=15`.
 - **radar.html** zeigt das Niederschlagsradar Schweiz im Stil klassischer Schweizer Radarkarten: graugrünes Relief, Seen, Landesgrenzen, Städte, Legende in mm/h und eine Zeitleiste. Die Daten kommen von RainViewer (letzte ~2 h). Die Kacheln werden im Browser über die RainViewer-Farbtabelle in mm/h zurückgerechnet und neu eingefärbt. Die Zeitleiste kann bereits Prognose-Frames darstellen. Leaflet, Grenzen und Seen liegen lokal unter `vendor/`. Die Seite lädt nur, solange sie sichtbar ist, und bleibt unter RainViewers Limit von 100 Requests/min.
 - **comic.html** und **comic-feed.php** zeigen den Comic des Tages aus The Far Side „Daily Dose“, als Ausweich-Quelle einen hochformatigen xkcd. Die Seite wird einmal täglich ausgelesen, die Bilder liegen lokal in `cache/comic/` (7 Tage). Bis zu 2 Cartoons stehen untereinander, bei mehr wird alle 40 s weitergeblättert. Die Strichzeichnungen werden für den Spiegel invertiert, `?invert=0` zeigt die Originale.
+- **tram-hb.html** und **tram-hb-feed.php** zeigen die Abfahrten ab Zürich, Winzerstrasse, nur Kurse Richtung Hauptbahnhof (Kurs hält danach an einer HB-Haltestelle). Alles läuft lokal auf dem Pi. Quelle ist OJP 2.0 von opentransportdata.swiss mit Echtzeit, Ausfällen, „hält nicht am HB“ und Störungsmeldungen. Der API-Schlüssel liegt in `/etc/magic-mirror/ojp-api-key`. Ohne Schlüssel oder bei OJP-Fehlern fällt das Skript auf transport.opendata.ch zurück (Fahrplan + Verspätungen, **keine** Ausfälle). Die Seite zeigt oben an, welche Quelle aktiv ist. Serverseitig 30 s gecacht, aktualisiert nur, solange sichtbar. Diagnose: `curl -s 'http://localhost/wordclock/tram-hb-feed.php?nocache=1' | python3 -m json.tool`
 - **wordclock.html** ist die Wortuhr.
 
 ## Installation / Update
@@ -68,6 +69,14 @@ echo 'https://calendar.google.com/calendar/ical/…/basic.ics' | sudo tee /etc/m
 sudo chmod 640 /etc/magic-mirror/google-calendar-url && sudo chgrp www-data /etc/magic-mirror/google-calendar-url
 ```
 
+Echtzeit-Fahrplan (OJP 2.0) verbinden. Schlüssel kostenlos auf https://api-manager.opentransportdata.swiss für die API „OJP 2.0“:
+
+```bash
+sudo mkdir -p /etc/magic-mirror
+echo 'DEIN_OJP_SCHLUESSEL' | sudo tee /etc/magic-mirror/ojp-api-key >/dev/null
+sudo chmod 640 /etc/magic-mirror/ojp-api-key && sudo chgrp www-data /etc/magic-mirror/ojp-api-key
+```
+
 ## Diagnose
 
 ```bash
@@ -79,5 +88,5 @@ sudo systemctl restart dakos-browser     # nötig nach Änderungen an index.html
 
 ## Secrets
 
-Keine Zugangsdaten im Repo. Die Kalender-URL kommt aus `/etc/magic-mirror/`.
+Keine Zugangsdaten im Repo. Die Kalender-URL und der OJP-Schlüssel kommen aus `/etc/magic-mirror/`.
 `.gitignore` schliesst `.env`, Logs, Backups und den Cache aus.
