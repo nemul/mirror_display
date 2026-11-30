@@ -82,7 +82,7 @@
         const planned = new Date(d.planned);
         const expected = d.expected ? new Date(d.expected) : null;
         const when = expected || planned;
-        const delayMin = expected ? Math.round((expected - planned) / 60000) : null;
+        const delayMin = expected ? Math.floor((expected - planned) / 60000) : null;   // erst ab voller Minute "+1'"
         const mins = Math.floor((when - now) / 60000);
 
         const row = el('div', 'row' + (d.cancelled ? ' cancelled' : ''));
