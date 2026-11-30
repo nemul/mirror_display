@@ -3,7 +3,7 @@
 Touch-Steuerung für den Spiegel-Display (Adafruit MPR121 über I2C).
 
 Pin-Belegung:
-  0: HDMI-2 ein/aus (xrandr + DPMS, Portrait/90°)
+  0: Display ein/aus (xrandr auf dem erkannten HDMI-Ausgang + DPMS, Portrait/90°)
   1: Dashboard
   2: Abfahrten (Departures)
   3: News
@@ -46,7 +46,7 @@ mpr121 = adafruit_mpr121.MPR121(i2c)
 
 # Initialer Display-Status (True = an)
 display_on = True
-HDMI_NAME = 'HDMI-2'
+HDMI_FALLBACK = 'HDMI-1'   # falls die Erkennung scheitert (Pi 4: HDMI-1 = Port neben USB-C)
 ROTATION = 'left'
 
 # Anzeige-Status (dashboard / departures / news / wordclock / countdown / radar / comic)
@@ -81,17 +81,33 @@ def run_cmd(cmd):
         logging.error(f"Error executing: {' '.join(cmd)}; {e}")
 
 
+def hdmi_output():
+    """Namen des angeschlossenen HDMI-Ausgangs aus xrandr ermitteln (z. B. 'HDMI-1').
+    'connected' wird auch bei abgeschaltetem Ausgang gemeldet."""
+    try:
+        out = subprocess.run(['xrandr', '--query'], capture_output=True, text=True, timeout=5).stdout
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) > 1 and parts[0].startswith('HDMI') and parts[1] == 'connected':
+                return parts[0]
+    except Exception as e:
+        logging.error(f"xrandr-Abfrage fehlgeschlagen: {e}")
+    logging.info(f"Kein HDMI-Ausgang erkannt, verwende {HDMI_FALLBACK}")
+    return HDMI_FALLBACK
+
+
 def toggle_hdmi():
     """Schaltet das HDMI-Display ein/aus, setzt Rotation und DPMS."""
     global display_on
+    output = hdmi_output()
     if display_on:
         cmds = [
-            ['xrandr', '--output', HDMI_NAME, '--off'],
+            ['xrandr', '--output', output, '--off'],
             ['xset', 'dpms', 'force', 'off']
         ]
     else:
         cmds = [
-            ['xrandr', '--output', HDMI_NAME, '--auto', '--rotate', ROTATION],
+            ['xrandr', '--output', output, '--auto', '--rotate', ROTATION],
             ['xset', 'dpms', 'force', 'on']
         ]
     for cmd in cmds:
