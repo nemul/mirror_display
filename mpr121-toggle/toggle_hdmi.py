@@ -5,7 +5,7 @@ Touch-Steuerung für den Spiegel-Display (Adafruit MPR121 über I2C).
 Pin-Belegung:
   0: Display ein/aus (xrandr auf dem erkannten HDMI-Ausgang + DPMS, Portrait/90°)
   1: Dashboard
-  2: Abfahrten (Departures)  ·  doppelt tippen: Winzerstrasse → HB (Echtzeit)
+  2: Verbindungen nach Milchbuck (Segantini-/Winzerstrasse)  ·  doppelt tippen: Winzerstrasse → HB
   3: News
   4: Wortuhr  ·  doppelt tippen: Comic des Tages (The Far Side)
   5: Countdown bis Neujahr  ·  doppelt tippen: Niederschlagsradar

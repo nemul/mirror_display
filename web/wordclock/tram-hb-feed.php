@@ -11,32 +11,15 @@
  * Serverseitig 30 s gecacht, damit mehrere Clients/Reloads die APIs nicht belasten.
  */
 
+require_once __DIR__ . '/ojp-lib.php';
+
 const STOP_ID      = '8591435';                 // Zürich, Winzerstrasse (DIDOK)
 const STOP_NAME    = 'Zürich, Winzerstrasse';
-const KEY_FILE     = '/etc/magic-mirror/ojp-api-key';
-const OJP_URL      = 'https://api.opentransportdata.swiss/ojp20';
 const OPENDATA_URL = 'https://transport.opendata.ch/v1/stationboard';
 const CACHE_TTL    = 30;                        // Sekunden
 const MAX_RESULTS  = 12;                        // angezeigte Abfahrten
 // Ein Kurs zählt als "Richtung HB", wenn eine der folgenden Haltestellen danach angefahren wird.
 const HB_PATTERN   = '~(/HB\b|Zürich HB|Hauptbahnhof|Bahnhofquai|Bahnhofplatz)~iu';
-
-function http_request($url, $method = 'GET', $body = null, $headers = [], $timeout = 12) {
-    $ctx = stream_context_create(['http' => [
-        'method'        => $method,
-        'timeout'       => $timeout,
-        'user_agent'    => 'MirrorDisplayTram/1.0',
-        'header'        => implode("\r\n", $headers),
-        'content'       => $body ?? '',
-        'ignore_errors' => true,
-    ]]);
-    $res = @file_get_contents($url, false, $ctx);
-    $status = 0;
-    foreach ($http_response_header ?? [] as $h) {
-        if (preg_match('~^HTTP/\S+\s+(\d{3})~', $h, $m)) $status = (int)$m[1];
-    }
-    return [$status, $res === false ? null : $res];
-}
 
 function goes_to_hb(array $stopNames) {
     foreach ($stopNames as $n) if (preg_match(HB_PATTERN, $n)) return true;
@@ -45,21 +28,16 @@ function goes_to_hb(array $stopNames) {
 
 /* ---------------- OJP 2.0 ---------------- */
 
-function ojp_request_xml($now) {
+function ojp_stop_event_xml($now) {
     $ts = gmdate('Y-m-d\TH:i:s\Z', $now);
     $dep = gmdate('Y-m-d\TH:i:s\Z', $now - 60);   // leicht zurück, damit "jetzt" nicht fehlt
+    $id = STOP_ID;
     return <<<XML
-<?xml version="1.0" encoding="UTF-8"?>
-<OJP xmlns="http://www.vdv.de/ojp" xmlns:siri="http://www.siri.org.uk/siri" version="2.0">
-  <OJPRequest>
-    <siri:ServiceRequest>
-      <siri:RequestTimestamp>{$ts}</siri:RequestTimestamp>
-      <siri:RequestorRef>mirror_display</siri:RequestorRef>
       <OJPStopEventRequest>
         <siri:RequestTimestamp>{$ts}</siri:RequestTimestamp>
         <Location>
           <PlaceRef>
-            <siri:StopPointRef>8591435</siri:StopPointRef>
+            <siri:StopPointRef>{$id}</siri:StopPointRef>
             <Name><Text>Zürich, Winzerstrasse</Text></Name>
           </PlaceRef>
           <DepArrTime>{$dep}</DepArrTime>
@@ -72,57 +50,13 @@ function ojp_request_xml($now) {
           <UseRealtimeData>full</UseRealtimeData>
         </Params>
       </OJPStopEventRequest>
-    </siri:ServiceRequest>
-  </OJPRequest>
-</OJP>
 XML;
 }
 
-/** "a/b/c" -> XPath mit local-name(), damit Namespaces (ojp/siri) egal sind. */
-function lx($path) {
-    return implode('/', array_map(function ($p) {
-        if ($p === '' || $p === '.' || $p === '..' || $p[0] === '*') return $p;   // schon übersetzt
-        return "*[local-name()='{$p}']";
-    }, explode('/', $path)));
-}
-function xv(DOMXPath $xp, $path, $ctx = null) {
-    $n = $xp->query(lx($path), $ctx)->item(0);
-    return $n ? trim($n->textContent) : '';
-}
-function xbool(DOMXPath $xp, $path, $ctx) {
-    return strtolower(xv($xp, $path, $ctx)) === 'true';
-}
-/** Deutschsprachigen Text bevorzugen (SIRI liefert oft de/fr/it/en). */
-function xtext_de(DOMXPath $xp, $path, $ctx) {
-    $first = '';
-    foreach ($xp->query(lx($path), $ctx) as $n) {
-        $lang = $n->getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang') ?: $n->getAttribute('xml:lang');
-        $t = trim($n->textContent);
-        if ($t === '') continue;
-        if ($first === '') $first = $t;
-        if ($lang === '' || stripos($lang, 'de') === 0) return $t;
-    }
-    return $first;
-}
-
 function parse_ojp($xml) {
-    $doc = new DOMDocument();
-    if (!@$doc->loadXML($xml)) throw new RuntimeException('OJP-Antwort ist kein gültiges XML');
-    $xp = new DOMXPath($doc);
-
-    $err = xv($xp, '/' . lx('OJP') . '//' . lx('ErrorCondition'));
-    // ErrorCondition kann auch nur "keine Resultate" heissen – erst nach Resultaten urteilen.
-
-    // Störungsmeldungen (Situations) einsammeln
-    $situations = [];
-    foreach ($xp->query('//' . lx('PtSituation')) as $s) {
-        $num = xv($xp, 'SituationNumber', $s);
-        if ($num === '') continue;
-        $summary = xtext_de($xp, './/' . lx('SummaryText'), $s) ?: xtext_de($xp, 'Summary', $s);
-        $reason  = xtext_de($xp, './/' . lx('ReasonContent') . '/' . lx('ReasonText'), $s);
-        $text = $summary ?: $reason;
-        if ($text !== '') $situations[$num] = $text;
-    }
+    $xp = ojp_xpath($xml);
+    $err = ojp_error($xp);
+    $situations = ojp_situations($xp);
 
     $deps = [];
     foreach ($xp->query('//' . lx('StopEventResult') . '/' . lx('StopEvent')) as $ev) {
@@ -138,10 +72,7 @@ function parse_ojp($xml) {
         $expected = xv($xp, 'ServiceDeparture/EstimatedTime', $call);
         if ($planned === '') continue;
 
-        $refs = [];
-        foreach ($xp->query('.//' . lx('SituationFullRef') . '/' . lx('SituationNumber'), $ev) as $n) $refs[] = trim($n->textContent);
-        $notes = [];
-        foreach (array_unique($refs) as $r) if (isset($situations[$r])) $notes[] = $situations[$r];
+        $notes = ojp_notes($xp, $ev, $situations);
 
         $cancelled     = $svc && xbool($xp, 'Cancelled', $svc);
         $notServiced   = xbool($xp, 'NotServicedStop', $call);
@@ -154,7 +85,7 @@ function parse_ojp($xml) {
         $pt = $svc ? xv($xp, 'Mode/PtMode', $svc) : '';
         $deps[] = [
             'line'        => $svc ? (xv($xp, 'PublishedServiceName/Text', $svc) ?: xv($xp, 'PublicCode', $svc)) : '',
-            'mode'        => $pt === 'tram' ? 'tram' : ($pt === 'bus' ? 'bus' : ($pt ?: '')),
+            'mode'        => pt_mode($pt),
             'destination' => $svc ? xv($xp, 'DestinationText/Text', $svc) : '',
             'planned'     => $planned,
             'expected'    => $expected ?: null,
@@ -164,20 +95,12 @@ function parse_ojp($xml) {
             'notes'       => $notes,
         ];
     }
-    if (!$deps && $err !== '' && stripos($err, 'NO_RESULTS') === false && stripos($err, 'NORESULTS') === false) {
-        throw new RuntimeException('OJP-Fehler: ' . mb_substr($err, 0, 200));
-    }
+    if (!$deps && $err !== '') throw new RuntimeException('OJP-Fehler: ' . $err);
     return $deps;
 }
 
 function fetch_ojp($key, $now) {
-    [$status, $body] = http_request(OJP_URL, 'POST', ojp_request_xml($now), [
-        'Content-Type: application/xml; charset=utf-8',
-        'Accept: application/xml',
-        'Authorization: Bearer ' . $key,
-    ]);
-    if ($status !== 200 || $body === null) throw new RuntimeException("OJP HTTP $status");
-    return parse_ojp($body);
+    return parse_ojp(ojp_post(ojp_stop_event_xml($now), $key));
 }
 
 /* ---------------- transport.opendata.ch (Rückfall) ---------------- */
@@ -244,7 +167,7 @@ function main() {
     }
 
     $now = time();
-    $key = is_readable(KEY_FILE) ? trim((string)file_get_contents(KEY_FILE)) : '';
+    $key = ojp_key();
     $out = ['stop' => STOP_NAME, 'source' => null, 'realtime' => false, 'generated' => date(DATE_ATOM, $now), 'departures' => [], 'notices' => []];
     $errors = [];
 

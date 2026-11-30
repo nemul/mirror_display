@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="de" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="google" content="notranslate">
+  <title>Nach Milchbuck</title>
+  <style>
+    :root { color-scheme: dark; font-family: Arial, Helvetica, sans-serif; background: #000; color: #f4f4f4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; overflow: hidden; background: #000; }
+    .screen { width: min(100vw, 56.25vh); height: 100vh; margin: auto; padding: 2.4vh 2.2vw 2vh; display: flex; flex-direction: column; }
+    header { flex: none; text-align: center; padding-bottom: .6vh; }
+    #clock { font-size: clamp(34px, 7vh, 76px); line-height: 1; font-weight: 300; letter-spacing: -0.04em; }
+    #date { margin-top: .7vh; font-size: clamp(14px, 2.1vh, 22px); }
+    #status { margin-top: .8vh; color: #aaa; font-size: clamp(10px, 1.35vh, 13px); }
+    #status .live { color: #5fd16a; }
+    #status .warn { color: #e7b53c; }
+    #routes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.6vh; overflow: hidden; }
+    section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .heading { flex: none; margin: .8vh 0 .6vh; }
+    .badge { display: inline-block; background: #5485df; border-radius: 8px; padding: 5px 12px; font-size: clamp(13px, 2vh, 18px); font-weight: 700; }
+    .box { flex: 1; min-height: 0; overflow: hidden; border: 1px solid #3a5d89; box-shadow: 0 0 8px #27436d; padding: .2vh 1.4vw; }
+    .row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 14px; padding: .95vh 0; border-bottom: 1px solid #2a2a2a; }
+    .row:last-child { border-bottom: 0; }
+    .lines { display: flex; align-items: center; gap: 4px; }
+    .lines .sep { color: #777; font-size: clamp(12px, 1.6vh, 16px); }
+    .line { min-width: 2.2em; text-align: center; font-weight: 700; font-size: clamp(15px, 2.1vh, 22px); padding: .22em .38em; border-radius: 6px; background: #f4f4f4; color: #000; }
+    .line.bus { border-radius: 999px; background: #1c4f9c; color: #fff; }
+    .info { min-width: 0; }
+    .info .times { font-size: clamp(15px, 2vh, 21px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .info .times .arr { color: #bbb; }
+    .info .sub { margin-top: .3vh; color: #999; font-size: clamp(11px, 1.45vh, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .delay { color: #ff6b5b; font-weight: 700; }
+    .ontime { color: #5fd16a; }
+    .min { text-align: right; font-size: clamp(24px, 3.4vh, 36px); font-weight: 300; font-variant-numeric: tabular-nums; min-width: 2.6em; }
+    .min small { font-size: .42em; color: #aaa; margin-left: 3px; }
+    .min.late { color: #ff6b5b; }
+    .row.cancelled .times { text-decoration: line-through; color: #777; }
+    .row.cancelled .lines { opacity: .45; }
+    .row.cancelled .min { color: #c0392b; font-weight: 700; }
+    .tag { display: inline-block; border-radius: 4px; padding: 1px 6px; margin-right: 6px; font-weight: 700; }
+    .tag.x { background: #c0392b; color: #fff; }
+    .tag.d { background: #e7b53c; color: #000; }
+    .empty { padding: 1.5vh .5vw; color: #bbb; font-size: 15px; }
+    #notices { flex: none; margin-top: 1.2vh; max-height: 18vh; overflow: hidden; }
+    .notice { border-left: 4px solid #e7b53c; background: #1b1607; padding: .8vh 1vw; margin-bottom: .7vh; font-size: clamp(12px, 1.55vh, 15px); line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    @media (max-aspect-ratio: 3/4) { .screen { width: 100vw; padding-left: 4vw; padding-right: 4vw; } }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <header>
+      <div id="clock">--:--</div>
+      <div id="date"></div>
+      <div id="status"></div>
+    </header>
+    <div id="routes"><div class="empty">Verbindungen werden geladen …</div></div>
+    <div id="notices"></div>
+  </div>
+  <script>
+    const fmtTime = new Intl.DateTimeFormat('de-CH', {hour: '2-digit', minute: '2-digit'});
+    const $ = s => document.querySelector(s);
+    let data = null, lastOk = 0;
+
+    function tick() {
+      const now = new Date();
+      $('#clock').textContent = fmtTime.format(now);
+      $('#date').textContent = new Intl.DateTimeFormat('de-CH', {weekday: 'long', day: 'numeric', month: 'long'}).format(now);
+    }
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    const delayOf = (plan, rt) => rt ? Math.floor((new Date(rt) - new Date(plan)) / 60000) : null;
+
+    function tripRow(t, now) {
+      const dep = new Date(t.depRt || t.dep);
+      const depDelay = delayOf(t.dep, t.depRt);
+      const arrDelay = delayOf(t.arr, t.arrRt);
+      const mins = Math.floor((dep - now) / 60000);
+      const row = el('div', 'row' + (t.cancelled ? ' cancelled' : ''));
+
+      const lines = el('div', 'lines');
+      t.lines.forEach((l, i) => {
+        if (i) lines.append(el('span', 'sep', '›'));
+        lines.append(el('span', 'line' + (l.mode === 'bus' ? ' bus' : ''), l.line || '?'));
+      });
+
+      const info = el('div', 'info');
+      const times = el('div', 'times');
+      times.append(fmtTime.format(new Date(t.dep)));
+      if (!t.cancelled && depDelay >= 1) times.append(' ', el('span', 'delay', `+${depDelay}'`));
+      times.append(' → ');
+      const arr = el('span', 'arr', 'an ' + fmtTime.format(new Date(t.arr)));
+      times.append(arr);
+      if (!t.cancelled && arrDelay >= 1) times.append(' ', el('span', 'delay', `+${arrDelay}'`));
+      info.append(times);
+
+      const sub = el('div', 'sub');
+      if (t.cancelled) sub.append(el('span', 'tag x', 'Fällt aus'));
+      else if (t.deviation) sub.append(el('span', 'tag d', 'Umleitung'));
+      const parts = [];
+      parts.push(t.transfers === 0 ? 'direkt' : t.transfers === 1 ? '1 Umstieg' : `${t.transfers} Umstiege`);
+      if (t.transfers > 0) parts.push('via ' + t.lines.slice(0, -1).map(l => l.to).join(', '));
+      if (t.walkAfter > 0) parts.push(`+${t.walkAfter}' zu Fuss ab ${t.lines[t.lines.length - 1].to}`);
+      sub.append(parts.join(' · '));
+      if (!t.cancelled && data.realtime && depDelay !== null && depDelay < 1 && (arrDelay === null || arrDelay < 1)) sub.append(' · ', el('span', 'ontime', 'pünktlich'));
+      info.append(sub);
+
+      const min = el('div', 'min' + (!t.cancelled && depDelay >= 3 ? ' late' : ''));
+      if (t.cancelled) min.textContent = '✕';
+      else if (mins <= 0) min.textContent = 'jetzt';
+      else if (mins < 60) { min.textContent = mins; min.append(el('small', '', 'min')); }
+      else min.textContent = fmtTime.format(dep);
+
+      row.append(lines, info, min);
+      return row;
+    }
+
+    function render() {
+      if (!data) return;
+      const now = Date.now();
+      const routes = $('#routes');
+      routes.replaceChildren();
+      for (const r of data.routes || []) {
+        const sec = el('section');
+        const h = el('div', 'heading'); h.append(el('span', 'badge', `${r.from} → ${r.to}`));
+        const box = el('div', 'box');
+        const trips = (r.trips || []).filter(t => new Date(t.depRt || t.dep).getTime() >= now - 30000);
+        trips.forEach(t => box.append(tripRow(t, now)));
+        if (!trips.length) box.append(el('div', 'empty', 'Zurzeit keine Verbindungen.'));
+        sec.append(h, box);
+        routes.append(sec);
+      }
+      $('#notices').replaceChildren(...(data.notices || []).slice(0, 3).map(n => el('div', 'notice', n)));
+
+      const st = $('#status');
+      st.replaceChildren();
+      if (data.realtime) st.append(el('span', 'live', '● Echtzeit'));
+      else st.append(el('span', 'warn', '● nur Fahrplan/Verspätungen'));
+      st.append(` · Stand ${fmtTime.format(new Date(data.generated))}`);
+      if (now - lastOk > 120000) st.append(' ', el('span', 'warn', '(veraltet)'));
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch('milchbuck-feed.php?_=' + Date.now(), {cache: 'no-store'});
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'HTTP ' + res.status);
+        data = json; lastOk = Date.now();
+        if (json.warning) console.warn(json.warning);
+      } catch (e) {
+        console.error(e);
+        if (!data) $('#routes').innerHTML = '<div class="empty">Fahrplandaten nicht erreichbar. Die Seite versucht es erneut.</div>';
+      }
+      render();
+    }
+
+    // Nur arbeiten, solange die Seite im Wrapper sichtbar ist.
+    function isShown() {
+      try { const fe = window.frameElement; return !fe || fe.ownerDocument.defaultView.getComputedStyle(fe).display !== 'none'; }
+      catch (e) { return true; }
+    }
+    let timers = [];
+    function start() {
+      if (timers.length) return;
+      tick(); refresh();
+      timers = [setInterval(tick, 1000), setInterval(render, 10000), setInterval(refresh, 30000)];
+    }
+    function stop() { timers.forEach(clearInterval); timers = []; }
+    function check() { isShown() ? start() : stop(); }
+    window.addEventListener('mirror-visibility', check);
+    check();
+  </script>
+</body>
+</html>
