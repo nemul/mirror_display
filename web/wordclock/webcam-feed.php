@@ -41,7 +41,7 @@ const CAMS = [
     [
         'id'        => 'scuol',
         'name'      => 'Scuol · Engadin',
-        'roundshot' => ['scuol', 'belvedere-scuol', 'scuol-belvedere', 'motta-naluns', 'scuol-motta-naluns'],
+        'roundshot' => ['belvedere'],      // Hotel Belvédère Scuol, Blick auf Dorf und Piz Lischana
     ],
 ];
 
