@@ -45,7 +45,7 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 ### Seiten
 
 - **index.html** ist der Wrapper. Er wartet per Long-Polling (`status-wait.php`) auf Änderungen in `status.json` und schaltet die iframes um. Externe Seiten (`data-src`) lädt er erst beim Anzeigen und entlädt sie nach 10 min wieder; zurzeit sind alle Seiten lokal.
-- **dashboard.html** zeigt Uhr, Wetter (Open-Meteo), Kalender (`calendar-feed.php`) sowie USD/EUR/CHF und BTC.
+- **dashboard.html** zeigt Uhr, Wetter (Open-Meteo), Kalender (`calendar-feed.php`) sowie USD/EUR/CHF und BTC. Unter dem Kalender steht ein ausführlicher Wetterbericht: ein aus den Stundenwerten erzeugter Text (Tagesabschnitte, Niederschlag mit Spitze, Temperaturverlauf, Wind/Böen, bei Schnee Neuschnee und Nullgradgrenze), Kennzahlen (gefühlt, Sonnenaufgang, Sonnenstunden, UV, Niederschlagssumme, Böen) und ein 12-Stunden-Verlauf mit Temperaturkurve und Niederschlagsbalken. Ab 19 Uhr beschreibt der Bericht den nächsten Tag.
 - **news.html** und **news-feed.php** liefern die SRF-News per RSS, serverseitig 5 min gecacht.
 - **calendar-feed.php** liest die private Google-iCal-URL aus `/etc/magic-mirror/google-calendar-url`. Die URL liegt bewusst **nicht** im Repo.
 - **countdown.html** ist ein animierter Countdown bis Neujahr mit Funkeln und Feuerwerk. In den letzten 10 s läuft ein grosser Sekunden-Countdown, danach folgt 24 h lang „Prosit Neujahr“, anschliessend startet er automatisch fürs nächste Jahr. Testen mit `countdown.html?test=15`.
