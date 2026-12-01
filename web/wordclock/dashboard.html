@@ -41,7 +41,7 @@
     .event-time { color:#999; font-size:clamp(9px,1.15vh,13px); font-weight:700; }
     .event-title { margin-top:.45vh; font-size:clamp(11px,1.55vh,16px); font-weight:700; line-height:1.25; overflow-wrap:anywhere; }
     .calendar-empty { grid-column:1/-1; color:#777; font-size:clamp(10px,1.3vh,14px); border-top:1px solid #333; padding-top:.8vh; }
-    .foot { flex:none; display:flex; justify-content:space-between; align-items:end; padding-top:1vh; }
+    .foot { flex:none; display:flex; justify-content:space-between; align-items:end; padding-top:1vh; margin-bottom:3vh; }
     .rates { display:flex; gap:2vw; align-items:end; }
     .rate { text-align:center; min-width:4.3vw; }
     .rate-label { color:#bbb; font-size:clamp(8px,1vh,11px); font-weight:700; }
@@ -67,7 +67,8 @@
     .h-rain { height:3.2vh; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; border-bottom:1px solid #333; }
     .h-bar { width:46%; background:#3d7dd8; border-radius:2px 2px 0 0; }
     .h-mm { color:#7fb0f0; font-size:clamp(7px,.95vh,11px); line-height:1.2; }
-    .h-prob { color:#777; font-size:clamp(7px,.95vh,11px); margin-top:.3vh; min-height:1.2em; }
+    .h-prob { color:#777; font-size:clamp(8px,1.1vh,12px); margin-top:.35vh; min-height:1.2em; }
+    .h-prob.hi { color:#7fb0f0; font-weight:700; }
     @media (max-aspect-ratio:3/4) { .screen { width:100vw; padding-left:4vw; padding-right:4vw; } }
   </style>
 </head>
@@ -215,13 +216,13 @@
       let s2;
       if(sum>=0.3){
         const peak=rest.reduce((a,i)=>h.precipitation[i]>h.precipitation[a]?i:a,rest[0]);
-        s2=`${tomorrow?'Insgesamt':'Bis Mitternacht'} rund ${r1(sum)} mm Niederschlag, am stärksten um ${Number(h.time[peak].slice(11,13))} Uhr.`;
+        s2=`Regenwahrscheinlichkeit bis ${pmax} %, ${tomorrow?'insgesamt':'bis Mitternacht'} rund ${r1(sum)} mm, am stärksten um ${Number(h.time[peak].slice(11,13))} Uhr.`;
         if(snow>=0.5){
           const fl=rest.map(i=>h.freezing_level_height[i]).filter(Number.isFinite);
           s2+=` Bis ${Math.round(snow)} cm Neuschnee`+(fl.length?`, Nullgradgrenze um ${Math.round(Math.min(...fl)/100)*100} m.`:'.');
         }
       } else if(pmax>=30) s2=`Meist trocken, Schauer nicht ausgeschlossen (bis ${pmax} %).`;
-      else s2='Trocken.';
+      else s2=`Trocken, Regenwahrscheinlichkeit höchstens ${pmax} %.`;
 
       // Temperatur
       const tmax=Math.round(d.daily.temperature_2m_max[di]), tmin=Math.round(d.daily.temperature_2m_min[di]);
@@ -278,7 +279,7 @@
           <div class="h-icon">${hIcon(h.weather_code[i],h.is_day[i])}</div>
           <div class="h-chart"><span class="h-temp" style="top:${yPct(temps[k])}%">${Math.round(temps[k])}°</span><span class="h-dot" style="top:${yPct(temps[k])}%"></span></div>
           <div class="h-rain">${mm>=0.1?`<span class="h-mm">${r1(mm)}</span>`:''}<div class="h-bar" style="height:${Math.min(mm/4,1)*100}%"></div></div>
-          <div class="h-prob">${pr>=20?pr+' %':''}</div>
+          <div class="h-prob${pr>=30?' hi':''}">${pr} %</div>
         </div>`;}).join('');
       // Temperaturkurve über alle Spalten
       const chart=wrap.querySelector('.h-chart');
