@@ -64,7 +64,7 @@ ignore_until = 0.0
 PAGES = {
     1: {'single': 'dashboard'},
     2: {'single': 'departures', 'double': 'tram_hb'},
-    3: {'single': 'news'},
+    3: {'single': 'news', 'double': 'webcams'},
     4: {'single': 'wordclock', 'double': 'comic'},
     5: {'single': 'countdown', 'double': 'radar'},
 }

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="de" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="google" content="notranslate">
+<title>Live-Cams</title>
+<style>
+  :root { color-scheme: dark; font-family: Arial, Helvetica, sans-serif; background:#000; color:#f4f4f4; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; overflow:hidden; background:#000; }
+  .screen { width:min(100vw,56.25vh); height:100vh; margin:auto; padding:2.4vh 2.2vw 2vh; display:flex; flex-direction:column; }
+  header { flex:none; text-align:center; padding-bottom:1vh; }
+  #clock { font-size:clamp(34px,7vh,76px); line-height:1; font-weight:300; letter-spacing:-0.04em; }
+  #date { margin-top:.7vh; font-size:clamp(14px,2.1vh,22px); }
+  .heading { display:flex; align-items:center; gap:10px; margin:1.2vh 0 .5vh; }
+  .badge { background:#c0392b; border-radius:8px; padding:5px 12px; font-size:clamp(13px,2vh,18px); font-weight:700; }
+  .badge::before { content:''; display:inline-block; width:.55em; height:.55em; margin-right:.45em; border-radius:50%; background:#fff; vertical-align:.05em; animation:blink 2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity:.25; } }
+  main { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:2vh; }
+  .cam { flex:1 1 0; min-height:0; max-height:44vh; display:flex; flex-direction:column; gap:.8vh; }
+  .view { position:relative; flex:1; min-height:0; overflow:hidden; background:#111; border:1px solid #333; border-radius:6px; }
+  .track { position:absolute; top:0; left:0; height:100%; display:flex; will-change:transform; }
+  .track img { height:100%; width:auto; display:block; flex:none; }
+  .overview { position:relative; flex:none; overflow:hidden; border-radius:3px; opacity:.85; }
+  .overview img { width:100%; display:block; }
+  .frame { position:absolute; top:0; left:0; height:100%; border:2px solid #fff; border-radius:2px; box-shadow:0 0 0 999px rgba(0,0,0,.35); will-change:transform; }
+  .caption { flex:none; display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  .caption .name { font-size:clamp(15px,2vh,21px); font-weight:700; }
+  .caption .time { color:#aaa; font-size:clamp(11px,1.45vh,14px); }
+  .caption .time.stale { color:#e0a040; }
+  .msg { color:#bbb; font-size:16px; text-align:center; padding:2vh; }
+  @media (max-aspect-ratio:3/4) { .screen { width:100vw; padding-left:4vw; padding-right:4vw; } }
+</style>
+</head>
+<body>
+<div class="screen">
+  <header>
+    <div id="clock">--:--</div>
+    <div id="date"></div>
+    <div class="heading"><span class="badge">Live</span></div>
+  </header>
+  <main id="cams"><div class="msg">Kameras werden geladen …</div></main>
+</div>
+<script>
+(() => {
+  const SPEED = 35;                 // Schwenk-Geschwindigkeit in Pixel pro Sekunde
+  const REFRESH_MS = 5 * 60 * 1000; // Feed-Abfrage, solange sichtbar (Server cacht 10 min)
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function tick() {
+    const now = new Date();
+    $('#clock').textContent = new Intl.DateTimeFormat('de-CH', {hour:'2-digit', minute:'2-digit'}).format(now);
+    $('#date').textContent = new Intl.DateTimeFormat('de-CH', {weekday:'long', day:'numeric', month:'long'}).format(now);
+  }
+  tick(); setInterval(tick, 1000);
+
+  let cams = {};          // id -> { el, img, anims, data }
+  let visible = false, lastFetch = 0, signature = '';
+
+  function timeText(c) {
+    if (!c.fetched) return '';
+    const t = new Intl.DateTimeFormat('de-CH', {hour:'2-digit', minute:'2-digit'}).format(new Date(c.fetched));
+    return (c.stale ? 'veraltet · ' : '') + 'Stand ' + t;
+  }
+
+  function render(list) {
+    const main = $('#cams');
+    const withImg = list.filter(c => c.img);
+    if (!withImg.length) {
+      main.innerHTML = `<div class="msg">Kameras momentan nicht erreichbar${list[0]?.error ? ' (' + esc(list[0].error) + ')' : ''}</div>`;
+      cams = {}; return;
+    }
+    // Aufbau nur, wenn sich die Kameraliste ändert; sonst nur Bilder tauschen
+    const ids = withImg.map(c => c.id).join();
+    if (ids !== Object.keys(cams).join()) {
+      main.innerHTML = '';
+      cams = {};
+      for (const c of withImg) {
+        const el = document.createElement('section');
+        el.className = 'cam';
+        el.innerHTML = `
+          <div class="view"><div class="track"><img alt=""><img alt=""></div></div>
+          <div class="overview"><img alt=""><div class="frame"></div></div>
+          <div class="caption"><span class="name">${esc(c.name)}</span><span class="time"></span></div>`;
+        main.appendChild(el);
+        cams[c.id] = { el, src: null, anims: [] };
+      }
+    }
+    for (const c of withImg) {
+      const cam = cams[c.id];
+      const t = cam.el.querySelector('.time');
+      t.textContent = timeText(c);
+      t.classList.toggle('stale', !!c.stale);
+      if (cam.src === c.img) continue;
+      // neues Panorama erst vorladen, dann tauschen (kein Flackern)
+      const pre = new Image();
+      pre.onload = () => {
+        cam.src = c.img;
+        cam.el.querySelectorAll('img').forEach(i => i.src = c.img);
+        cam.ratio = pre.naturalWidth / pre.naturalHeight;
+        layout(cam);
+      };
+      pre.src = c.img;
+    }
+  }
+
+  // Endlos-Schwenk: Panorama zweimal nebeneinander, Spur läuft um genau eine Bildbreite
+  function layout(cam) {
+    if (!cam.ratio) return;
+    const view = cam.el.querySelector('.view');
+    const track = cam.el.querySelector('.track');
+    const ov = cam.el.querySelector('.overview');
+    const frame = cam.el.querySelector('.frame');
+    const vh = view.clientHeight, vw = view.clientWidth;
+    if (!vh || !vw) return;
+    const imgW = vh * cam.ratio;
+    const ovW = ov.clientWidth;
+    let progress = 0;
+    if (cam.anims[0]?.effect) {
+      const tm = cam.anims[0].effect.getComputedTiming();
+      progress = tm.progress || 0;
+    }
+    cam.anims.forEach(a => a.cancel());
+    if (imgW <= vw) {                 // Bild schmaler als Fenster: einfach stehen lassen
+      track.style.transform = ''; frame.style.width = '100%'; cam.anims = []; return;
+    }
+    frame.style.width = (vw / imgW * ovW) + 'px';
+    const duration = imgW / SPEED * 1000;
+    const opts = { duration, iterations: Infinity, easing: 'linear' };
+    cam.anims = [
+      track.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-imgW}px)` }], opts),
+      frame.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${ovW}px)` }], opts),
+    ];
+    cam.anims.forEach(a => { a.currentTime = progress * duration; if (!visible) a.pause(); });
+  }
+
+  async function load() {
+    lastFetch = Date.now();
+    try {
+      const res = await fetch('webcam-feed.php?_=' + Date.now(), { cache: 'no-store' });
+      const data = await res.json();
+      if (!data.cams) throw new Error('HTTP ' + res.status);
+      const sig = JSON.stringify(data.cams.map(c => [c.id, c.img, c.stale]));
+      if (sig !== signature) { signature = sig; render(data.cams); }
+    } catch (e) {
+      if (!Object.keys(cams).length) $('#cams').innerHTML = `<div class="msg">Kameras momentan nicht verfügbar (${esc(e.message)})</div>`;
+    }
+  }
+
+  // Sichtbar im Wrapper? (iframe mit display:none → false; Seite allein geöffnet → true)
+  const isShown = () => {
+    try { const fe = window.frameElement; return !fe || fe.ownerDocument.defaultView.getComputedStyle(fe).display !== 'none'; }
+    catch (e) { return true; }
+  };
+  const check = () => {
+    const v = isShown() && innerWidth > 0 && innerHeight > 0;
+    if (v && !visible) {
+      visible = true;
+      Object.values(cams).forEach(layout);      // Grösse erst jetzt bekannt
+      Object.values(cams).forEach(c => c.anims.forEach(a => a.play()));
+      if (Date.now() - lastFetch > 60000) load();
+    } else if (!v && visible) {
+      visible = false;
+      Object.values(cams).forEach(c => c.anims.forEach(a => a.pause()));
+    } else if (v && Date.now() - lastFetch > REFRESH_MS) {
+      load();
+    }
+  };
+  window.addEventListener('mirror-visibility', check);
+  window.addEventListener('resize', () => Object.values(cams).forEach(layout));
+  setInterval(check, 1000);
+  check();
+})();
+</script>
+</body>
+</html>

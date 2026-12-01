@@ -13,9 +13,12 @@ install -m 644 mpr121-toggle/requirements.txt "$APP/requirements.txt"
 "$APP/venv/bin/pip" install -q -r "$APP/requirements.txt"
 
 echo "→ PHP-Erweiterungen"
-# tram-hb-feed.php braucht DOM/XML für die OJP-Antworten
-if ! php -r 'exit(class_exists("DOMDocument") ? 0 : 1);'; then
-  sudo apt-get update -q && sudo apt-get install -y php-xml
+# tram-hb-feed.php braucht DOM/XML für die OJP-Antworten, webcam-feed.php GD zum Verkleinern der Panoramen
+PKGS=""
+php -r 'exit(class_exists("DOMDocument") ? 0 : 1);' || PKGS="$PKGS php-xml"
+php -r 'exit(function_exists("imagecreatefromstring") ? 0 : 1);' || PKGS="$PKGS php-gd"
+if [ -n "$PKGS" ]; then
+  sudo apt-get update -q && sudo apt-get install -y $PKGS
   # laufenden Webserver/PHP-Dienst neu starten, damit die Erweiterung geladen wird
   for svc in lighttpd nginx php8.2-fpm apache2; do
     if systemctl is-active --quiet "$svc"; then sudo systemctl restart "$svc"; fi
@@ -25,7 +28,7 @@ fi
 echo "→ Webseiten"
 sudo mkdir -p "$WEB"
 sudo rsync -a --exclude status.json --exclude cache/ web/wordclock/ "$WEB/"
-sudo mkdir -p "$WEB/cache/comic"
+sudo mkdir -p "$WEB/cache/comic" "$WEB/cache/webcam"
 sudo chown -R www-data:www-data "$WEB/cache"
 sudo touch "$WEB/status.json"
 sudo chown dakboard:www-data "$WEB/status.json"
