@@ -11,8 +11,7 @@ Python-Touch-Service.
 MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄──pollt (1 s)── index.html (Chromium Kiosk)
                      │                                                        │
                      └── xrandr / xset (HDMI ein/aus)                         └── iframes: dashboard, departures,
-                                                                                   news, wordclock, countdown, radar, comic,
-                                                                                   webcams, baeren
+                                                                                   news, wordclock, countdown, radar, comic
 ```
 
 ## Pin-Belegung
@@ -20,7 +19,7 @@ MPR121 ──I2C──► toggle_hdmi.py ──schreibt──► status.json ◄
 | Pin | Funktion |
 |-----|----------|
 | 0 | HDMI-2 ein/aus (xrandr + DPMS) |
-| 1 | Dashboard (`dashboard.html`) · **doppelt tippen:** Bären-Livecams Anan Creek, Alaska (`baeren.html`) |
+| 1 | Dashboard (`dashboard.html`) |
 | 2 | Verbindungen nach Milchbuck ab Segantinistrasse und Winzerstrasse (`departures.html`) · **doppelt tippen:** Winzerstrasse → Zürich HB, Echtzeit (`tram-hb.html`) |
 | 3 | News (`news.html`, SRF-RSS) · **doppelt tippen:** Live-Cams Uetliberg + Scuol (`webcams.html`) |
 | 4 | Wortuhr · **doppelt tippen:** Comic des Tages (`comic.html`) |
@@ -56,7 +55,6 @@ deploy.sh        Repo-Stand auf den Pi ausrollen
 - **ojp-lib.php** enthält die gemeinsamen OJP-/HTTP-Helfer der Fahrplan-Feeds.
 - **tram-hb.html** und **tram-hb-feed.php** zeigen die Abfahrten ab Zürich, Winzerstrasse, nur Kurse Richtung Hauptbahnhof (Kurs hält danach an einer HB-Haltestelle). Alles läuft lokal auf dem Pi. Quelle ist OJP 2.0 von opentransportdata.swiss mit Echtzeit, Ausfällen, „hält nicht am HB“ und Störungsmeldungen. Der API-Schlüssel liegt in `/etc/magic-mirror/ojp-api-key`. Benötigt `php-xml` (installiert `deploy.sh` bei Bedarf und startet den Webserver neu). Ohne Schlüssel oder bei OJP-Fehlern fällt das Skript auf transport.opendata.ch zurück (Fahrplan + Verspätungen, **keine** Ausfälle). Die Seite zeigt oben an, welche Quelle aktiv ist. Serverseitig 30 s gecacht, aktualisiert nur, solange sichtbar. Diagnose: `curl -s 'http://localhost/wordclock/tram-hb-feed.php?nocache=1' | python3 -m json.tool`
 - **webcams.html** und **webcam-feed.php** zeigen zwei 360°-Roundshot-Panoramen übereinander: oben Uetliberg (Uto Kulm), darunter Scuol. Jedes Panorama schwenkt endlos und ruckelfrei; darunter zeigt eine Übersicht mit Rahmen den aktuellen Ausschnitt. Der Pi lädt die Bilder höchstens alle 10 min, verkleinert sie mit PHP-GD auf 900 px Höhe und speichert sie in `cache/webcam/`, damit Chromium nie das 66-MP-Original dekodieren muss. Die Kamera-ID ermittelt der Feed aus `og:image` der Roundshot-Seite (Kandidaten-Subdomains in `CAMS`) und merkt sie sich 7 Tage. Diagnose (nur von localhost): `curl -s 'http://localhost/wordclock/webcam-feed.php?debug=1'`.
-- **baeren.html** zeigt zwei YouTube-Livestreams von explore.org übereinander: Anan Wildlife Observatory „Lower Falls & Caves“ und „Fishing Hole 3“ (Tongass National Forest, Alaska). Die Streams werden erst beim Anzeigen geladen und 30 s nach dem Wegschalten entladen, damit der Pi nicht dauerhaft zwei Videos dekodiert. Die Kameras sind saisonal (etwa Juli bis Anfang September); ausserhalb zeigt explore.org Highlights oder der Stream ist offline. Die YouTube-IDs stehen in `CAMS` am Anfang der Seite.
 - **wordclock.html** ist die Wortuhr.
 
 ## Installation / Update

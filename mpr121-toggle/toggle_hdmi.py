@@ -4,9 +4,9 @@ Touch-Steuerung für den Spiegel-Display (Adafruit MPR121 über I2C).
 
 Pin-Belegung:
   0: Display ein/aus (xrandr auf dem erkannten HDMI-Ausgang + DPMS, Portrait/90°)
-  1: Dashboard  ·  doppelt tippen: Bären-Livecams Anan Creek (Alaska)
+  1: Dashboard
   2: Verbindungen nach Milchbuck (Segantini-/Winzerstrasse)  ·  doppelt tippen: Winzerstrasse → HB
-  3: News  ·  doppelt tippen: Live-Cams Uetliberg + Scuol
+  3: News
   4: Wortuhr  ·  doppelt tippen: Comic des Tages (The Far Side)
   5: Countdown bis Neujahr  ·  doppelt tippen: Niederschlagsradar
 
@@ -49,7 +49,7 @@ display_on = True
 HDMI_FALLBACK = 'HDMI-1'   # falls die Erkennung scheitert (Pi 4: HDMI-1 = Port neben USB-C)
 ROTATION = 'left'
 
-# Anzeige-Status (dashboard / departures / tram_hb / news / wordclock / countdown / radar / comic / webcams / baeren)
+# Anzeige-Status (dashboard / departures / tram_hb / news / wordclock / countdown / radar / comic)
 STATUS_FILE = '/var/www/html/wordclock/status.json'
 current_mode = 'dashboard'
 
@@ -62,7 +62,7 @@ ignore_until = 0.0
 # Pins ohne 'double' schalten sofort; Pins mit 'double' warten DOUBLE_TAP_WINDOW
 # auf einen zweiten Tipp. Pin 0 ist fest HDMI ein/aus.
 PAGES = {
-    1: {'single': 'dashboard', 'double': 'baeren'},
+    1: {'single': 'dashboard'},
     2: {'single': 'departures', 'double': 'tram_hb'},
     3: {'single': 'news', 'double': 'webcams'},
     4: {'single': 'wordclock', 'double': 'comic'},
