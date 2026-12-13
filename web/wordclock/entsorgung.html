@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="de" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="google" content="notranslate">
+  <title>Entsorgung 8049</title>
+  <!--
+    Entsorgungskalender Stadt Zürich, PLZ 8049 Höngg (Daten: OpenERZ via entsorgung-feed.php).
+    Oben die nächste Abfuhr (Heute / Morgen / Wochentag), darunter je Art der nächste Termin
+    und die Termine der nächsten vier Wochen. Rendert jede Minute neu (Tageswechsel),
+    lädt alle 30 min bzw. beim Einblenden neue Daten. Keine Animationen → kaum CPU-Last.
+  -->
+  <style>
+    :root { color-scheme:dark; font-family:Arial,Helvetica,sans-serif; background:#000; color:#f4f4f4; }
+    * { box-sizing:border-box; }
+    body { margin:0; height:100vh; overflow:hidden; background:#000; }
+    .screen { width:min(100vw,56.25vh); height:100vh; margin:auto; padding:2.4vh 2.2vw 2vh; display:flex; flex-direction:column; }
+    @media (max-aspect-ratio:3/4) { .screen { width:100vw; padding-left:4vw; padding-right:4vw; } }
+
+    header { flex:none; text-align:center; }
+    #clock { font-size:clamp(34px,7vh,76px); line-height:1; font-weight:300; letter-spacing:-.04em; }
+    #date { margin-top:.7vh; font-size:clamp(14px,2.1vh,22px); }
+    .heading { display:flex; align-items:center; gap:10px; margin:1.6vh 0 1.2vh; }
+    .badge { background:#3f9a5b; border-radius:8px; padding:5px 12px; font-size:clamp(13px,2vh,18px); font-weight:700; }
+    .place { font-size:clamp(13px,1.8vh,18px); color:#ddd; }
+    #updated { margin-left:auto; color:#888; font-size:clamp(10px,1.35vh,13px); }
+
+    /* Nächste Abfuhr */
+    .hero { flex:none; border:1px solid #2f6b42; box-shadow:0 0 10px #1d4a2b; border-radius:14px; padding:2vh 2.4vh; margin-bottom:2.2vh; }
+    .hero.soon { border-color:#e8c66a; box-shadow:0 0 14px rgba(232,198,106,.35); }
+    .hero .when { font-size:clamp(14px,1.9vh,20px); letter-spacing:.22em; text-transform:uppercase; color:#9fd3ad; }
+    .hero.soon .when { color:#e8c66a; }
+    .hero .day { font-size:clamp(28px,4.6vh,52px); font-weight:300; margin:.6vh 0 1.4vh; }
+    .chips { display:flex; flex-wrap:wrap; gap:1vh; }
+    .chip { display:flex; align-items:center; gap:.9vh; padding:.8vh 1.5vh; border-radius:999px; background:#161616;
+            font-size:clamp(16px,2.3vh,26px); border:1px solid #333; }
+    .dot { width:1.4vh; height:1.4vh; min-width:10px; min-height:10px; border-radius:50%; background:var(--c); flex:none; }
+    .chip .dot { width:1.8vh; height:1.8vh; }
+    .station { color:#999; font-size:.75em; }
+
+    /* Nächster Termin je Art */
+    h3 { margin:0 0 1vh; font-size:clamp(11px,1.45vh,15px); font-weight:400; letter-spacing:.25em; text-transform:uppercase; color:#888; }
+    .tiles { flex:none; display:grid; grid-template-columns:1fr 1fr; gap:1.1vh; margin-bottom:2.2vh; }
+    .tile { background:#0e0e0e; border:1px solid #262626; border-left:4px solid var(--c); border-radius:10px; padding:1.1vh 1.4vh; }
+    .tile .name { font-size:clamp(15px,2vh,22px); }
+    .tile .next { margin-top:.4vh; font-size:clamp(12px,1.6vh,17px); color:#bbb; }
+    .tile .rel { color:#e8c66a; }
+
+    /* Liste */
+    .list { flex:1; min-height:0; overflow:hidden; }
+    .row { display:grid; grid-template-columns:11.5vh 1fr; gap:1.4vh; align-items:baseline; padding:.75vh 0; border-bottom:1px solid #1f1f1f; }
+    .row .d { color:#aaa; font-size:clamp(12px,1.6vh,17px); font-variant-numeric:tabular-nums; }
+    .row .t { display:flex; flex-wrap:wrap; gap:.5vh 1.6vh; font-size:clamp(14px,1.85vh,20px); }
+    .row .t span { display:inline-flex; align-items:center; gap:.7vh; }
+    .row.today .d, .row.tomorrow .d { color:#e8c66a; }
+
+    #note { flex:none; margin-top:1vh; color:#c9a85a; font-size:clamp(11px,1.4vh,14px); line-height:1.3; }
+    #message { color:#bbb; font-size:16px; padding:2vh 0; }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <header>
+      <div id="clock">--:--</div>
+      <div id="date"></div>
+      <div class="heading"><span class="badge">Entsorgung</span><span class="place">8049 Höngg</span><span id="updated"></span></div>
+    </header>
+    <div id="content"><div id="message">Abfuhrtermine werden geladen …</div></div>
+    <div id="note"></div>
+  </div>
+
+<script>
+(() => {
+  // OpenERZ-Typen → Bezeichnung und Farbe
+  const TYPES = {
+    waste:          ['Kehricht',            '#9e9e9e'],
+    cardboard:      ['Karton',              '#c8915a'],
+    paper:          ['Papier',              '#5b9bd5'],
+    organic:        ['Bioabfall',           '#5cb85c'],
+    textile:        ['Textilien',           '#c77dba'],
+    special:        ['Sonderabfall',        '#e05a4f'],
+    mobile:         ['Mobiler Recyclinghof','#e8c66a'],
+    incombustibles: ['Unbrennbares',        '#8d6e63'],
+    chipping:       ['Häckseldienst',       '#8bc34a'],
+    metal:          ['Metall',              '#b0bec5'],
+    etram:          ['E-Tram',              '#4dd0e1'],
+    cargotram:      ['Cargo-Tram',          '#26a69a'],
+    bulky_goods:    ['Sperrgut',            '#ff9800'],
+  };
+  const typeName = t => (TYPES[t] || [t])[0];
+  const typeColor = t => (TYPES[t] || [0, '#777'])[1];
+
+  const $ = id => document.getElementById(id);
+  const fmtDay  = new Intl.DateTimeFormat('de-CH', { weekday:'long', day:'numeric', month:'long' });
+  const fmtShort = new Intl.DateTimeFormat('de-CH', { weekday:'short', day:'2-digit', month:'2-digit' });
+  const fmtHM = new Intl.DateTimeFormat('de-CH', { hour:'2-digit', minute:'2-digit' });
+
+  const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 864e5);
+
+  function relLabel(n) {
+    if (n === 0) return 'Heute';
+    if (n === 1) return 'Morgen';
+    if (n === 2) return 'Übermorgen';
+    return `in ${n} Tagen`;
+  }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function dot(type) { const d = el('span', 'dot'); d.style.setProperty('--c', typeColor(type)); return d; }
+
+  let data = null, loadedAt = 0;
+
+  function render() {
+    const now = new Date();
+    $('clock').textContent = fmtHM.format(now);
+    $('date').textContent = fmtDay.format(now);
+    if (!data) return;
+
+    const today = isoDay(now);
+    // Heutige Abfuhr ab 12 Uhr ausblenden – dann ist sie vorbei
+    const items = (data.items || []).filter(i => i.date > today || (i.date === today && now.getHours() < 12));
+
+    // nach Datum gruppieren
+    const byDate = new Map();
+    for (const i of items) { if (!byDate.has(i.date)) byDate.set(i.date, []); byDate.get(i.date).push(i); }
+    const dates = [...byDate.keys()];
+
+    const content = $('content');
+    content.replaceChildren();
+
+    if (!dates.length) {
+      content.append(el('div', null, 'Keine bevorstehenden Abfuhrtermine bekannt.'));
+      content.firstChild.id = 'message';
+    } else {
+      // Hero: nächster Abfuhrtag
+      const first = dates[0], n = daysBetween(today, first);
+      const hero = el('section', 'hero' + (n <= 1 ? ' soon' : ''));
+      hero.append(el('div', 'when', n <= 2 ? relLabel(n) : `Nächste Abfuhr · ${relLabel(n)}`));
+      hero.append(el('div', 'day', fmtDay.format(parseDay(first))));
+      const chips = el('div', 'chips');
+      for (const i of byDate.get(first)) {
+        const c = el('span', 'chip'); c.append(dot(i.type), typeName(i.type));
+        if (i.station) c.append(el('span', 'station', i.station));
+        chips.append(c);
+      }
+      hero.append(chips);
+      content.append(hero);
+
+      // Nächster Termin je Art (nach Datum sortiert)
+      const nextByType = new Map();
+      for (const i of items) if (!nextByType.has(i.type)) nextByType.set(i.type, i);
+      if (nextByType.size) {
+        content.append(el('h3', null, 'Nächster Termin je Art'));
+        const tiles = el('div', 'tiles');
+        for (const [type, i] of [...nextByType].slice(0, 6)) {
+          const t = el('div', 'tile'); t.style.setProperty('--c', typeColor(type));
+          t.append(el('div', 'name', typeName(type)));
+          const nx = el('div', 'next', fmtShort.format(parseDay(i.date)) + ' · ');
+          nx.append(el('span', 'rel', relLabel(daysBetween(today, i.date))));
+          t.append(nx);
+          tiles.append(t);
+        }
+        content.append(tiles);
+      }
+
+      // Liste der nächsten 4 Wochen
+      const limit = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 28));
+      const upcoming = dates.filter(d => d <= limit);
+      if (upcoming.length) {
+        content.append(el('h3', null, 'Nächste vier Wochen'));
+        const list = el('div', 'list');
+        for (const d of upcoming) {
+          const diff = daysBetween(today, d);
+          const row = el('div', 'row' + (diff === 0 ? ' today' : diff === 1 ? ' tomorrow' : ''));
+          row.append(el('div', 'd', diff <= 1 ? relLabel(diff) : fmtShort.format(parseDay(d))));
+          const t = el('div', 't');
+          for (const i of byDate.get(d)) {
+            const s = el('span'); s.append(dot(i.type), typeName(i.type) + (i.station ? ` (${i.station})` : ''));
+            t.append(s);
+          }
+          row.append(t);
+          list.append(row);
+        }
+        content.append(list);
+      }
+    }
+
+    // Hinweis, wenn die Stadt den Kalender fürs neue Jahr noch nicht veröffentlicht hat
+    const note = $('note');
+    const soonLimit = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 28));
+    let text = '';
+    if (data.until && data.until < soonLimit) {
+      const after = parseDay(data.until); after.setDate(after.getDate() + 1);
+      text = `Termine ab ${new Intl.DateTimeFormat('de-CH', { day:'numeric', month:'long', year:'numeric' }).format(after)} sind noch nicht veröffentlicht.`;
+    }
+    if (data.stale) text = (text ? text + ' ' : '') + 'Datenquelle gerade nicht erreichbar – zeige letzten Stand.';
+    note.textContent = text;
+  }
+
+  async function load() {
+    try {
+      const res = await fetch('entsorgung-feed.php', { cache:'no-store' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Feed nicht erreichbar');
+      data = json; loadedAt = Date.now();
+      $('updated').textContent = 'Stand ' + fmtHM.format(new Date());
+    } catch (e) {
+      if (!data) { $('content').innerHTML = ''; const m = el('div', null, 'Entsorgungskalender gerade nicht erreichbar.'); m.id = 'message'; $('content').append(m); }
+    }
+    render();
+  }
+
+  // Jede Minute neu zeichnen (Uhr, Heute/Morgen beim Tageswechsel), alle 30 min neu laden
+  function schedule() { render(); setTimeout(schedule, 60000 - Date.now() % 60000 + 50); }
+  setInterval(load, 30 * 60000);
+  window.addEventListener('mirror-visibility', () => { if (Date.now() - loadedAt > 10 * 60000) load(); else render(); });
+
+  render();
+  load();
+  setTimeout(schedule, 60000 - Date.now() % 60000 + 50);
+})();
+</script>
+</body>
+</html>

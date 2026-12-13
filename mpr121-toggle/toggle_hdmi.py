@@ -62,7 +62,7 @@ ignore_until = 0.0
 # Pins ohne 'double' schalten sofort; Pins mit 'double' warten DOUBLE_TAP_WINDOW
 # auf einen zweiten Tipp. Pin 0 ist fest HDMI ein/aus.
 PAGES = {
-    1: {'single': 'dashboard'},
+    1: {'single': 'dashboard', 'double': 'entsorgung'},
     2: {'single': 'departures', 'double': 'tram_hb'},
     3: {'single': 'news', 'double': 'webcams'},
     4: {'single': 'wordclock', 'double': 'comic'},
