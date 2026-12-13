@@ -161,7 +161,8 @@
         const tiles = el('div', 'tiles');
         for (const [type, i] of [...nextByType].slice(0, 6)) {
           const t = el('div', 'tile'); t.style.setProperty('--c', typeColor(type));
-          t.append(el('div', 'name', typeName(type)));
+          t.append(el('div', 'name', type === 'mobile' ? 'Recyclinghof' : typeName(type)));
+          if (i.station) t.append(el('div', 'next', i.station));
           const nx = el('div', 'next', fmtShort.format(parseDay(i.date)) + ' · ');
           nx.append(el('span', 'rel', relLabel(daysBetween(today, i.date))));
           t.append(nx);
